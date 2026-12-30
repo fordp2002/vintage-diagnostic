@@ -39,7 +39,7 @@ tools/diagnose.py check test1
 
 **This resets the Master, and everything in its memory is lost, sideways RAM too.** Save your work first. Use only a Master that gets to a prompt, as `record` looks for one.
 
-**The One ROM that records goes in socket IC27, which is ROM 8.** The other ROM sockets, IC37 and IC41, each take the place of 32 KB of sideways RAM, which then can't be tested.
+**The One ROM that records goes in the middle one of the three sideways ROM sockets: IC27, which is ROM 8.** The numbers on the board are very hard to read, so go by position. From the back: the MegaROM's socket, then the three. The other two, IC37 and IC41, each take the place of 32 KB of sideways RAM, which then can't be tested.
 
 ```
 tools/diagnose.py make master128 test1 --image MEGAROM.rom
