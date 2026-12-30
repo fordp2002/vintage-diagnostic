@@ -15,6 +15,7 @@ key is down, which is how the MOS notices one.
 from operator import itemgetter
 from typing import NamedTuple
 
+from board import BREAK
 from check import FAIL, NOT_TESTED, PASS, Line, certain
 from cpu import READ, Machine
 from programs import Code
@@ -24,46 +25,14 @@ PAUSE = {0xCA, 0xD0, 0xFD, 0x88, 0xFA}				# what is on the bus in the pause afte
 SCAN = 100				# cycles in which the keyboard goes through its 16 columns by itself, at 1 MHz
 SOME = 3					# so many times before it counts, as a key may change in the middle of a round
 STILL = 200				# cycles of one byte: the CPU is held in reset
-BREAK = -1				# in place of a number: this key goes to RESET
-SHIFT, CTRL = 0, 1
+SHIFT, CTRL = 0, 1	# they aren't scanned, so these two never move CA2
 
 
 # -- the keys --------------------------------------------------------------
 
-def _row(text: str) -> list:
-	"""KEY=NUMBER, or KEY=NUMBER*WIDTH, or a gap of a width. _ in a name is a space."""
-	found = []
-	for word in text.split():
-		if word[0] == "+":
-			found.append(("", None, float(word[1:])))
-			continue
-		name, _, rest = word.rpartition("=")
-		number, _, width = rest.partition("*")
-		found.append((name.replace("_", " "), BREAK if number == "BREAK" else int(number, 16), float(width or 1)))
-	return found
-
-
-MAIN = [
-	"+1.5 f0=20 f1=71 f2=72 f3=73 f4=14 f5=74 f6=75 f7=16 f8=76 f9=77 +3 BREAK=BREAK*1.5",
-	"ESCAPE=70 1=30 2=31 3=11 4=12 5=13 6=34 7=24 8=15 9=26 0=27 -=17 ^=18 \\=78 ←=19 →=79",
-	"TAB=60*1.5 Q=10 W=21 E=22 R=33 T=23 Y=44 U=35 I=25 O=36 P=37 @=47 [=38 £=28 ↑=39 ↓=29",
-	"CAPS_LOCK=40 CTRL=01 A=41 S=51 D=32 F=43 G=53 H=54 J=45 K=46 L=56 ;=57 :=48 ]=58 RETURN=49*2",
-	"SHIFT_LOCK=50 SHIFT=00*1.5 Z=61 X=42 C=52 V=63 B=64 N=55 M=65 ,=66 .=67 /=68 SHIFT=00*1.5 DELETE=59 COPY=69",
-	"+4 SPACE=62*8 +4"]
-PAD = ["+4", "KP_+=3A KP_-=3B KP_/=4A KP_*=5B", "KP_7=1B KP_8=2A KP_9=2B KP_#=5A", "KP_4=7A KP_5=7B KP_6=1A KP_DELETE=4B",
-	"KP_1=6B KP_2=7C KP_3=6C KP_,=5C", "KP_0=6A*2 KP_.=4C KP_RETURN=3C"]
-WIDTH = 17.0
-LAYOUTS = {"bbc": MAIN, "master": MAIN}
-
-
 def rows(board) -> list:
-	"""Each row of keys: (name, number, width). A gap has no name and no number."""
-	found = [_row(text) for text in LAYOUTS[board.keyboard["layout"]]]
-	if board.keyboard["layout"] == "master":
-		for row, pad in zip(found, PAD):
-			row.append(("", None, WIDTH - sum(width for _, _, width in row)))
-			row += _row(pad)
-	return found
+	"""Each row of keys: (name, number, width). A gap has no name and no number. All rows are as wide."""
+	return board.keyboard["keys"]
 
 
 def names(board) -> dict:
@@ -196,7 +165,7 @@ class Watch:
 		"""Is there anything new to show?"""
 		before = (self.down, self.doing, dict(self.presses), dict(self.company))
 		some, doing = look(self.plan, recording)
-		if doing in ("reset", "starts") and self.rounds and self.doing == "runs":
+		if BREAK in self.presses and doing in ("reset", "starts") and self.rounds and self.doing == "runs":
 			self.presses[BREAK] += 1
 		if doing == "lost":
 			self.lost += 1
@@ -298,10 +267,13 @@ class Watch:
 			first = Line(NOT_TESTED, "Keys", ["%d of %d work so far. Not pressed: %s" % (len(good & keys), len(keys), _keys(self.board, dead | half))])
 		else:
 			first = Line(PASS, "Keys", ["Each of them was seen, by itself, and came up again" if not self.down else "Each of them was seen"])
+		if BREAK not in self.presses:
+			return [first]
 		if self.presses[BREAK]:
-			last = Line(PASS, "BREAK", [])
+			last = Line(PASS, self.names[BREAK], [])
 		else:
-			last = Line(FAIL if finished else NOT_TESTED, "BREAK", ["It didn't reset the CPU. It has a line of its own, to RESET" if finished else "Not pressed yet"])
+			# Many people won't press it, so it is never called dead for that
+			last = Line(NOT_TESTED, self.names[BREAK], ["It wasn't seen. If you did press it, it doesn't work. It has a line of its own, to RESET" if finished else "Not pressed yet"])
 		return [first, last]
 
 	def _ties(self, tied: set, dead: set) -> list:

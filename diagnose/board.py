@@ -72,9 +72,39 @@ def conditions(items) -> list:
 	return found
 
 
+BREAK = -1			# in place of a key's number: it goes to RESET
+
+
+def key_rows(rows: list) -> list:
+	"""["+0.5 Q=10 SPACE_BAR=62*8"]: a gap, a key and its number, and a wide key. A _ is a space in its name.
+	As rows of (name, number, width), all as wide. A gap has no name and no number."""
+	found = []
+	for text in rows:
+		row = []
+		for word in text.split():
+			try:
+				if word[0] == "+":
+					row.append(("", None, float(word[1:])))
+					continue
+				name, _, rest = word.rpartition("=")
+				which, _, width = rest.partition("*")
+				if not name:
+					raise ValueError
+				row.append((name.replace("_", " "), BREAK if which == "RESET" else number(which), float(width or 1)))
+			except ValueError:
+				raise BoardError("%s should be like Q=10, SPACE=62*8 or +0.5" % word) from None
+		found.append(row)
+	widest = max(sum(width for _, _, width in row) for row in found)
+	for row in found:
+		left = widest - sum(width for _, _, width in row)
+		if left:
+			row.append(("", None, left))
+	return found
+
+
 def keyboard(one: dict) -> dict:
 	"""How an Acorn's keyboard is read. keyboard.py explains it."""
-	return {**one, "port": number(one["port"]), "flags": number(one["flags"]), "links": [number(link) for link in one.get("links", [])],
+	return {**one, "keys": key_rows(one["keys"]), "port": number(one["port"]), "flags": number(one["flags"]), "links": [number(link) for link in one.get("links", [])],
 		**{key: pairs(one[key]) for key in ("setup", "by_hand", "by_itself")}}
 
 
@@ -116,6 +146,9 @@ class Board:
 		self.interrupts = data.get("interrupts", True)
 		self.parts = data.get("parts", {})		# chip: its reference on a KiCad board, if that isn't its name
 		self.keyboard = keyboard(data["keyboard"]) if "keyboard" in data else None
+		self.served = data.get("served", "socket")		# "megarom": by another One ROM than the one that records
+		if self.served not in ("socket", "megarom"):
+			raise BoardError("served should be socket or megarom, not %s" % self.served)
 		rom = data["rom"]
 		self.rom = Item("rom", rom.get("name", "ROM"), number(rom["at"]), number(rom["size"]), chips=chips(rom.get("chip", "the ROM")), select_pin=rom.get("select_pin", ""))
 		self.rom_lines = rom.get("lines", "D%d at the ROM")

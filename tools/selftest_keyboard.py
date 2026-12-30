@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(TOP, "tools"))
 import diagnose  # noqa: E402
 import keyboard  # noqa: E402
 import live  # noqa: E402
-from board import Board  # noqa: E402
+from board import Board, BoardError, key_rows  # noqa: E402
 from check import FAIL, NOT_TESTED, PASS  # noqa: E402
 from keyboard import BREAK  # noqa: E402
 from practice import MadeUp  # noqa: E402
@@ -100,6 +100,11 @@ def good_ones(board):
 	person.all_keys()
 	expect("%s: every key" % name, [line.verdict for line in person.watch.result(True)] == [PASS, PASS], text_of(person.watch.result(True)))
 	person = Person(board)
+	for number in [number for number in person.watch.names for _ in range(person.watch.copies[number]) if number != BREAK]:
+		person.press(number)
+	expect("%s: BREAK isn't called dead because nobody pressed it" % name, [line.verdict for line in person.watch.result(True)] == [PASS, NOT_TESTED], text_of(person.watch.result(True)))
+	expect("%s: every row is as wide" % name, len({sum(width for _, _, width in row) for row in keyboard.rows(board)}) == 1)
+	person = Person(board)
 	person.press(0x41)
 	said = person.watch.result(False)
 	expect("%s: Stop doesn't call the other keys dead" % name, said[0].verdict == NOT_TESTED and "1 of" in said[0].notes[0], text_of(said))
@@ -134,7 +139,12 @@ def good_ones(board):
 	expect("%s: somebody who types badly" % name, not wrong, wrong[:2])
 
 
-def odd_ones(board):
+def odd_ones(name: str, board):
+	other = Board(name)
+	other.keyboard["keys"] = [[key for key in row if key[1] != BREAK] for row in other.keyboard["keys"]]
+	person = Person(other)
+	person.all_keys()
+	expect("%s: a keyboard with no key for RESET" % board.name, [line.verdict for line in person.watch.result(True)] == [PASS])
 	watch = keyboard.Watch(board)
 	dice = random.Random(3)
 	watch.feed(dice.randbytes(watch.plan.size))
@@ -189,6 +199,15 @@ def the_command():
 				with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
 					got = diagnose.main()
 				expect("the keys command: %s" % what, got == status and words in said.getvalue() and not typist.early, (got, typist.early, said.getvalue()[-600:]))
+		with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as said:
+			_, programs = diagnose.make_in(folder, "bbc-b", "", [])
+			made_up = MadeUp(board, programs)
+			diagnose.own_recorder = lambda: live.Recorder(made_up, None, made_up.clock, made_up.sleep)
+			sys.argv = ["diagnose.py", "record", folder, "--test", "keyboard"]
+			got = diagnose.main()
+			sys.argv = ["diagnose.py", "check", folder]
+			got = got, diagnose.main()
+		expect("check, when only the keyboard was recorded", got == (0, 3) and "PASS        Keyboard, untouched" in said.getvalue(), (got, said.getvalue()[-600:]))
 	finally:
 		diagnose.own_recorder, diagnose.select, sys.stdin, sys.argv = real
 
@@ -217,11 +236,24 @@ def in_jsbeeb():
 		expect("%s: in jsbeeb nothing is stored in RAM" % board.name, not result["ram"], result["ram"])
 
 
+def a_file():
+	"""What a board's file says of the keys."""
+	expect("rows of keys", key_rows(["+0.5 Q=10 SPACE_BAR=62*8", "BREAK=RESET"]) == [[("", None, 0.5), ("Q", 0x10, 1.0), ("SPACE BAR", 0x62, 8.0)], [("BREAK", BREAK, 1.0), ("", None, 8.5)]], key_rows(["+0.5 Q=10 SPACE_BAR=62*8", "BREAK=RESET"]))
+	said = []
+	for bad in ("Q", "Q=", "=10", "Q=XY", "Q=10*wide", "+wide"):
+		try:
+			key_rows([bad])
+		except BoardError as error:
+			said.append(str(error))
+	expect("a key that isn't written right is named", len(said) == 6 and all("should be like" in one for one in said), said)
+
+
 def main() -> int:
+	a_file()
 	for name in ("bbc-b", "master128"):
 		board = Board(name)
 		good_ones(board)
-		odd_ones(board)
+		odd_ones(name, board)
 		every_fault(name)
 	the_command()
 	in_jsbeeb()

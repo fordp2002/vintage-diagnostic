@@ -302,14 +302,16 @@ VM.app = (function ()
 
 	function keyOf(key, k, able)
 	{
+		// Every row is as wide, so that the keys stand as they do on the machine
+		const share = 100 * key.width / k.rows[0].reduce((sum, one) => sum + one.width, 0);
 		if (!key.name)
 		{
-			return el("span", { style: "flex:" + key.width + " 0 0" });
+			return el("span", { style: "flex: 0 0 " + share + "%" });
 		}
 		const is = (list) => list.includes(key.number);
-		const look = is(k.down) ? "down" : is(k.good) ? "good" : is(k.tied) ? "tied" : is(k.half) ? "half" : k.judged ? "dead" : "";
+		const look = is(k.down) ? "down" : is(k.good) ? "good" : is(k.tied) ? "tied" : is(k.half) ? "half" : k.judged && key.number !== k.reset ? "dead" : "";
 		const words = { down: "down", good: "works", tied: "came with another", half: "seen once, and there are two", dead: "not seen" }[look] || "not pressed yet";
-		return el("span", { class: "key " + look + (able ? " able" : "") + (key.width === 1 && /\w{6}/.test(key.name) ? " long" : ""), "data-number": key.number, title: key.name + ": " + words, style: "flex:" + key.width + " 0 0", text: key.name.replace("KP ", ""), onpointerdown: function (event)
+		return el("span", { class: "key " + look + (able ? " able" : "") + (key.width === 1 && /\w{6}/.test(key.name) ? " long" : ""), "data-number": key.number, title: key.name + ": " + words, style: "flex: 0 0 calc(" + share + "% - 4px)", text: key.name.replace("KP ", ""), onpointerdown: function (event)
 		{
 			if (able)
 			{
@@ -327,10 +329,12 @@ VM.app = (function ()
 		const on = state.busy === "keys";
 		const names = k.rows.flat().filter((key) => key.name);
 		const left = k.all - k.good.length;
+		const reset = (names.find((key) => key.number === k.reset) || {}).name;
+		const twice = [...new Set(names.filter((key, n) => names.findIndex((other) => other.number === key.number) !== n).map((key) => key.name))];
 		return el("div", { class: "stack" }, [
 			el("div", {}, [el("h1", { text: one.name }), el("p", { class: "muted", text: one.about })]),
-			el("p", { id: "keys-say", role: "status", text: !on ? (one.lines.length ? k.good.length + " of " + k.all + " keys work." : "Press each key until it is green. There are two SHIFT keys that look the same to the computer, so press both. BREAK is best last.")
-				: !k.ready ? "Starting… Don’t press a key yet." : left ? left + " of " + k.all + " to go. " + (state.real ? "Press the keys of the machine, one at a time." : "Click the keys below, one at a time.") : "Every key works." }),
+			el("p", { id: "keys-say", role: "status", text: !on ? (one.lines.length ? k.good.length + " of " + k.all + " keys work." : "Press each key until it is green." + (twice.length ? " There are two " + twice.join(" and two ") + " keys that look the same to the computer, so press both." : "") + (reset ? " " + reset + " is best last. It is safe to press: the machine’s memory was already lost when the test began." : ""))
+				: !k.ready ? "Starting… Don’t press a key yet." : left === 1 && !k.good.includes(k.reset) ? "Only " + reset + " is left. It is safe to press: it only starts this test program again." : left ? left + " of " + k.all + " to go. " + (state.real ? "Press the keys of the machine, one at a time." : "Click the keys below, one at a time.") : "Every key works." }),
 			el("div", { class: "keys", role: "img", "aria-label": k.good.length + " of " + k.all + " keys work, of " + names.length }, k.rows.map((row) => el("div", { class: "keyrow" }, row.map((key) => keyOf(key, k, on && k.ready && !state.real))))),
 			el("div", { class: "row" }, [
 				!on && el("button", { type: "button", class: "btn primary", id: "btn-keys", disabled: !resting() || state.left, text: one.lines.length ? "Start again" : "Start", onclick: () => warnedFirst(() => ask("start", "keys")) }),

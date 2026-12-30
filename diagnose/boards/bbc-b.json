@@ -25,7 +25,14 @@
 		{"name": "Low RAM", "at": "0000", "size": "4000", "memory": "RAM", "offset": "0000", "bus": "RD0-RD7, from IC14", "chips": {"0": "IC61", "1": "IC62", "2": "IC63", "3": "IC64", "4": "IC65", "5": "IC66", "6": "IC67", "7": "IC68"}},
 		{"name": "High RAM", "at": "4000", "size": "4000", "memory": "RAM", "offset": "4000", "bus": "RD0-RD7, from IC14", "chips": {"0": "IC53", "1": "IC54", "2": "IC55", "3": "IC56", "4": "IC57", "5": "IC58", "6": "IC59", "7": "IC60"}}
 	],
-	"keyboard": {"layout": "bbc", "chip": "IC3", "parts": ["IC3", "IC32", "PL13"], "shares": " and the speech chips", "port": "FE4F", "flags": "FE4D", "links": ["02", "03", "04", "05", "06", "07", "08", "09"],
+	"keyboard": {"keys": [
+			"+2.5 f0=20 f1=71 f2=72 f3=73 f4=14 f5=74 f6=75 f7=16 f8=76 f9=77 BREAK=RESET",
+			"+0.25 ESCAPE=70 1=30 2=31 3=11 4=12 5=13 6=34 7=24 8=15 9=26 0=27 -=17 ^=18 \\=78 ←=19 →=79",
+			"+0.25 TAB=60*1.5 Q=10 W=21 E=22 R=33 T=23 Y=44 U=35 I=25 O=36 P=37 @=47 [=38 £=28 ↑=39 ↓=29",
+			"CAPS_LOCK=40 CTRL=01 A=41 S=51 D=32 F=43 G=53 H=54 J=45 K=46 L=56 ;=57 :=48 ]=58 RETURN=49*2",
+			"SHIFT_LOCK=50 SHIFT=00*1.5 Z=61 X=42 C=52 V=63 B=64 N=55 M=65 ,=66 .=67 /=68 SHIFT=00*1.5 DELETE=59 COPY=69",
+			"+3.5 SPACE=62*8"],
+		"chip": "IC3", "parts": ["IC3", "IC32", "PL13"], "shares": " and the speech chips", "port": "FE4F", "flags": "FE4D", "links": ["02", "03", "04", "05", "06", "07", "08", "09"],
 		"setup": ["FE40=0B", "FE42=0F", "FE40=08", "FE43=7F"], "by_hand": ["FE40=03"], "by_itself": ["FE40=0B"]},
 	"irq": "IC3, IC69, IC4, the Tube, or the 1 MHz bus. Unplug what is on those two first",
 	"not_tested": ["the sideways ROMs", "the VIAs' timers", "each key, unless you do that test, and the video, sound, serial, analogue, printer and user ports", "the Tube and 1 MHz bus", "the disc controller"]

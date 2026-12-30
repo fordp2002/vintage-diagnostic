@@ -4,6 +4,7 @@
 	"cpu": "65C02",
 	"cpu_chip": "IC14",
 	"clock_mhz": 2,
+	"served": "megarom",
 	"rom": {"name": "MegaROM", "at": "C000", "size": "4000", "code_at": "E000", "chip": "IC24", "lines": "RD%d from the MegaROM, IC24, to the memory controller, IC20"},
 	"hidden": [["FC00", "FEFF"]],
 	"slow": [
@@ -54,7 +55,14 @@
 		{"name": "ROM 14", "at": "8000", "size": "4000", "image_offset": "18000", "if": ["FE30&8F=0E"], "select": ["FE30=0E"], "chip": "IC24"},
 		{"name": "ROM 15", "at": "8000", "size": "4000", "image_offset": "1C000", "if": ["FE30&8F=0F"], "select": ["FE30=0F"], "chip": "IC24"}
 	],
-	"keyboard": {"layout": "master", "chip": "IC8", "parts": ["IC8"], "shares": " and the clock with the CMOS RAM", "port": "FE4F", "flags": "FE4D", "links": ["02", "03", "04", "05", "06", "07", "08", "09"],
+	"keyboard": {"keys": [
+			"+1.75 f0=20 f1=71 f2=72 f3=73 f4=14 f5=74 f6=75 f7=16 f8=76 f9=77 +1 BREAK=RESET +1 ↑=39 +1.25 KP_+=3A KP_-=3B KP_/=4A KP_*=5B",
+			"+0.25 ESCAPE=70 1=30 2=31 3=11 4=12 5=13 6=34 7=24 8=15 9=26 0=27 -=17 ^=18 \\=78 ←=19 →=79 +0.75 KP_7=1B KP_8=2A KP_9=2B KP_#=5A",
+			"+0.25 TAB=60*1.5 Q=10 W=21 E=22 R=33 T=23 Y=44 U=35 I=25 O=36 P=37 @=47 [=38 £=28 ↓=29 +1.25 KP_4=7A KP_5=7B KP_6=1A KP_DELETE=4B",
+			"CAPS_LOCK=40 CTRL=01 A=41 S=51 D=32 F=43 G=53 H=54 J=45 K=46 L=56 ;=57 :=48 ]=58 RETURN=49*2 +1 KP_1=6B KP_2=7C KP_3=6C KP_,=5C",
+			"SHIFT_LOCK=50 SHIFT=00*1.5 Z=61 X=42 C=52 V=63 B=64 N=55 M=65 ,=66 .=67 /=68 SHIFT=00*1.5 DELETE=59 COPY=69 +1 KP_0=6A KP_.=4C KP_RETURN=3C*2",
+			"+3.5 SPACE=62*8"],
+		"chip": "IC8", "parts": ["IC8"], "shares": " and the clock with the CMOS RAM", "port": "FE4F", "flags": "FE4D", "links": ["02", "03", "04", "05", "06", "07", "08", "09"],
 		"setup": ["FE40=0B", "FE42=CF", "FE40=08", "FE43=7F"], "by_hand": ["FE40=03"], "by_itself": ["FE40=0B"]},
 	"irq": "IC8, IC6, the ACIA, the Tube, or a cartridge or card. Unplug those first",
 	"not_tested": ["each key, unless you do that test, and the video, sound, clock and CMOS RAM", "the serial, analogue, printer and user ports", "the Tube and cartridges", "reading a disc"]

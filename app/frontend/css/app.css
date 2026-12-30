@@ -353,12 +353,12 @@ p
 .keyrow
 {
 	display: flex;
-	gap: 4px;
 }
 
 .key
 {
 	display: flex;
+	margin: 0 2px;
 	align-items: center;
 	justify-content: center;
 	min-width: 0;

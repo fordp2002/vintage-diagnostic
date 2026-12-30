@@ -57,7 +57,7 @@ For a BBC Micro or Master. The computer's own screen and sound needn't work.
 tools/diagnose.py keys test1
 ```
 
-Add `--master` on a Master, where it too loses everything in memory. When it says so, press each key once, by itself, both SHIFT keys, and BREAK last. Each is named here when it is seen. Then press Return on the PC. **A key that you didn't press is called dead.** What the dead ones have in common is said too.
+Add `--master` on a Master, where it too loses everything in memory. When it says so, press each key once, by itself, both SHIFT keys, and BREAK last. Each is named here when it is seen. Then press Return on the PC. **A key that you didn't press is called dead,** except BREAK, which is then "not tested". What the dead ones have in common is said too.
 
 `record` also looks at the keyboard, but expects that nobody touches it. It finds stuck keys, and a keyboard that doesn't answer.
 
@@ -202,7 +202,9 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `select_pin` | For another chip, the pin that is low when it is selected, for `probe`: `"pin 20, CE"` |
 | `stretched` | Addresses for which the CPU's clock is held high for longer, as on a Model B. For `probe` only |
 | `bus` | A name for data lines that several chips share. If all are wrong in the same way, that is suspected |
-| `keyboard` | For an Acorn's keyboard only. See `bbc-b.json` and `master128.json` |
+| `keyboard` | How the keyboard is read. So far this can only be as an Acorn does it: see `bbc-b.json` and `master128.json` |
+| `keyboard`, `keys` | What to draw, a row at a time: `"+0.5 Q=10 SPACE=62*8 BREAK=RESET"` is a gap of half a key, a key with its number, one that is 8 keys wide, and one that goes to RESET |
+| `served` | `megarom` if a second One ROM holds the test ROM, as on a Master. Not needed otherwise |
 | `not_tested` | What to list as never tested. Be honest here: the report relies on it |
 
 **Anything that you leave out isn't tested, and the report can't know.** Put it in `not_tested`.
@@ -218,5 +220,5 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `record` without `--master` | With a made-up board only |
 | `probe` | With a made-up board and scope. Its clock check also with 160 captures of a real Master's clock from a Hantek MSO5102D, all right. The loops never on a real board |
 | `record --test`, `probe --on` | With made-up boards only |
-| The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. Never on a real machine |
+| The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. On a real Master 128, 30 December 2026, in the window: the keys worked, BREAK wasn't pressed. `record --test keyboard` passed there too, and the Master's settings were as before. `keys` never on a real machine |
 | `simple6502` and `bbc-b` | Never on a real one |

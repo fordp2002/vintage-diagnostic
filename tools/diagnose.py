@@ -120,7 +120,7 @@ class Staged:
 
 
 def is_a_master(board: Board) -> bool:
-	return board.rom.chip() == "IC24"
+	return board.served == "megarom"
 
 
 def forget(folder: str, programs: list):
@@ -395,7 +395,7 @@ def results_of(folder: str) -> tuple:
 	"""(the board, its Lines, the Places where the fault may be)"""
 	board, programs = load(folder)
 	recordings, lines = lines_of(folder, board, programs)
-	if not recordings and not any(line.verdict == FAIL for line in lines):
+	if not recordings and not any(line.verdict == FAIL for line in lines) and not os.path.exists(os.path.join(folder, KEYBOARD)):
 		raise Problem("there are no recordings in %s" % folder)
 	more, places = check.check(board, programs, recordings)
 	return board, lines + more + keyboard_lines(folder, board), places

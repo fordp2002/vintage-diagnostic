@@ -233,7 +233,7 @@ class Session:
 			"down": sorted(one.down or ()) + ([keyboard.BREAK] if one.doing == "reset" else []) if one else [],
 			"good": sorted(one.good()) if one else [], "half": sorted(number for number, count in one.presses.items() if count and number not in one.good()) if one else [],
 			"tied": sorted(one.tied()) if one else [], "judged": self.finished and self.busy != "keys", "ready": bool(one and one.rounds),
-			"all": len(one.names if one else keyboard.names(self.board))}
+			"reset": keyboard.BREAK, "all": len(one.names if one else keyboard.names(self.board))}
 
 	def _test(self, test) -> dict:
 		able = bool(test.programs) or test.key == "roms" and self.is_master() and self.settings["source"] == REAL
