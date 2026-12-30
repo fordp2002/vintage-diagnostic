@@ -151,11 +151,16 @@ def the_command():
 			made_up = MadeUp(board, programs)
 			diagnose.own_recorder = lambda: live.Recorder(made_up, None, made_up.clock, made_up.sleep)
 			diagnose.select, sys.stdin = Hands(made_up.hands["joysticks"]), io.StringIO("\n")
-			got = []
-			for words in (["record", folder, "--test", "joysticks"], ["check", folder], ["sticks", folder]):
+			got, kept = [], os.path.join(folder, "logs")
+			for words in (["record", folder, "--test", "joysticks"], ["check", folder, "--log", kept], ["sticks", folder, "--log", kept]):
 				sys.argv = ["diagnose.py"] + words
 				got.append(diagnose.main())
+			written = []
+			for name in os.listdir(kept):
+				with open(os.path.join(kept, name), encoding="utf-8") as f:
+					written.append(f.read())
 		text = said.getvalue()
+		expect("check and sticks write a log", len(written) == 2 and any("Joystick port, untouched" in one and "What was recorded in" in one for one in written) and any("Joysticks, moved" in one and "Seen to work: " in one for one in written), written)
 		expect("the commands", got == [0, 3, 3] and "PASS        Joystick port, untouched" in text and "Left joystick: Fire" in text and "PASS        Left joystick" in text and "NOT TESTED  Right joystick" in text, (got, text[-900:]))
 	finally:
 		diagnose.own_recorder, diagnose.select, sys.stdin, sys.argv = real

@@ -14,6 +14,7 @@ Find faults on a 6502 board with a One ROM in place of its ROM. diagnose/README.
   diagnose.py keys FOLDER                  the keyboard: press each key and see it here. On a Master, with --master
   diagnose.py sticks FOLDER                the joysticks, in the same way
   diagnose.py check FOLDER                 what the recordings show
+  diagnose.py check FOLDER --log LOGS      and keep it in a text file in the folder LOGS. For keys and sticks too
   diagnose.py probe FOLDER                 after a fault: the points to probe with an oscilloscope
   diagnose.py probe FOLDER --on NAME       the points for this chip, ROM or RAM, with or without a fault
   diagnose.py probe FOLDER 2               run the loop for point 2, and make a picture of what to expect
@@ -40,6 +41,7 @@ sys.path[1:1] = [os.path.join(TOP, "diagnose"), os.path.join(TOP, "onerom")]
 import check  # noqa: E402
 import kicad  # noqa: E402
 import live  # noqa: E402
+import logs  # noqa: E402
 import probe  # noqa: E402
 import scope  # noqa: E402
 import tests  # noqa: E402
@@ -55,6 +57,7 @@ import onerom_usb  # noqa: E402
 PLAN = "plan.json"
 LOST = 20						# looks in a row at a CPU that does something else
 START = 200						# looks until a test that goes round must have begun
+LOG = "also write it to a text file in this folder, named after the machine, the date and the time"
 OWN = "the board's own"			# --kicad without a file
 
 
@@ -195,6 +198,7 @@ def hand_lines(folder: str, board: Board, only=None) -> list:
 
 def by_hand(options) -> int:
 	"""Say what works as it is used, until Return is pressed on the PC."""
+	began = time.time()
 	board, _ = load(options.folder)
 	hand = next((hand for hand in tests.hands(board) if hand.person == options.command), None)
 	if not hand:
@@ -231,6 +235,7 @@ def by_hand(options) -> int:
 			back = master.put_back()
 	lines = watch.result(True)
 	check.report(board, lines)
+	keep_log(options, board, hand.moved[0], lines, (), watch.works(), began)
 	return check.status(lines) if back else 2
 
 
@@ -408,9 +413,18 @@ def results_of(folder: str) -> tuple:
 def look(options) -> int:
 	board, lines, places = results_of(options.folder)
 	check.report(board, lines, places)
+	keep_log(options, board, "What was recorded in %s" % os.path.abspath(options.folder), lines, places)
 	if places:
 		print("With an oscilloscope: diagnose.py probe %s says which points to probe, and shows what to expect." % options.folder)
 	return check.status(lines)
+
+
+def keep_log(options, board: Board, test: str, lines: list, places: list = (), works: dict = None, when: float = None):
+	"""The log, if --log asks for one."""
+	if options.log:
+		with open(os.path.join(options.folder, PLAN), "r", encoding="utf-8") as f:
+			machine = json.load(f)["board"]
+		print("Log: %s" % logs.write(options.log, machine, board, [("Test", test)], lines, places, works, when, works is None))
 
 
 def write(path: str, data: bytes):
@@ -553,9 +567,11 @@ def main() -> int:
 		one = commands.add_parser(name, help=words)
 		one.add_argument("folder")
 		one.add_argument("--master", action="store_true", help="on a Master, with a One ROM as its MegaROM and another that records")
+		one.add_argument("--log", default="", metavar="FOLDER", help=LOG)
 		one.set_defaults(do=by_hand)
 	one = commands.add_parser("check", help="say what the recordings show")
 	one.add_argument("folder")
+	one.add_argument("--log", default="", metavar="FOLDER", help=LOG)
 	one.set_defaults(do=look)
 	one = commands.add_parser("probe", help="after a fault: what to probe with an oscilloscope, and what to expect")
 	one.add_argument("folder")

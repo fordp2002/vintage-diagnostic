@@ -60,12 +60,20 @@ For a BBC Micro or Master, with analogue joysticks.
 
 1. Plug in one joystick or two, with the machine's power off.
 2. Choose the test, and press **Start**.
-3. Press the fire button, then move the joystick right round its edge. The dot shows where it is, and the green part where it has been.
+3. Press the fire button, then move the joystick right round its edge. The dot shows where it is, and the amber part how far it has been. The whole square turns green when it has reached every edge.
 4. Press **I've moved them all**.
 
 **A joystick whose fire button was never seen counts as not plugged in.** An empty socket can look like a joystick that moves, so the button is how the test knows. If the dot doesn't get to an edge, that is more often the joystick than the computer: try another one.
 
 It has been tried on a real Master 128, and worked. On a Model B it has been tried with made-up joysticks and in an emulator only.
+
+## Keep a log
+
+Tick **Keep a log** at the bottom right, and choose a folder. From then on each test writes a text file there, named after the machine, the date and the time: `master128-2026-12-30-104512.txt`. **Test it all** writes one file.
+
+The first line is the result. **PASS** is there only if all of the test was done and nothing was wrong. Then come how the test ended and the whole report, even if you pressed Stop or something went wrong. For the keyboard and the joysticks it also has what was seen to work, and what wasn't. It has no parts of your ROMs.
+
+Take the tick off to stop. **Save a report…** still saves one report where you like.
 
 ## Probe with an oscilloscope
 

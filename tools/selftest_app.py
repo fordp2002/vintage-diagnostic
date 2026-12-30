@@ -12,6 +12,7 @@ Test the window of app/ with made-up boards. It never touches a real one.
 import contextlib
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -87,6 +88,101 @@ class PretendMaster:
 		OPENED.append("closed")
 
 
+def logs_of(folder: str) -> list:
+	"""What the logs say, the oldest first."""
+	found = []
+	for name in sorted(os.listdir(folder), key=lambda name: os.stat(os.path.join(folder, name)).st_mtime_ns) if os.path.exists(folder) else ():
+		with open(os.path.join(folder, name), encoding="utf-8") as f:
+			found.append((name, f.read()))
+	return found
+
+
+def the_logs(folder: str):
+	"""Each test writes one, however it ends."""
+	one, place = session.Session(folder), os.path.join(folder, "my logs")
+	one.change("machine", "simple6502")
+	one.change("source", "practice")
+	one.start("chips")
+	wait(one)
+	expect("no log unless it is wanted", not one.state()["log"] and not os.path.exists(place))
+	one.keep_log(place)
+	one.start("chips")
+	wait(one)
+	name, text = logs_of(place)[-1]
+	expect("a log is named after the machine, the date and the time", re.fullmatch(r"simple6502-\d{4}-\d\d-\d\d-\d{6}\.txt", name), name)
+	expect("it has the test, how it ended and the report", "Test:    Registers and timers\n" in text and "Ended:   Finished" in text and "for practice" in text and "PASS        VIA latch low" in text and "Never tested" not in text, text)
+	expect("a pass is the first thing in it", text.startswith("Result:  PASS. All of it was tested"), text)
+	one.start()
+	time.sleep(0.5)
+	one.stop()
+	wait(one)
+	text = logs_of(place)[-1][1]
+	expect("a log of tests that were stopped", len(logs_of(place)) == 2 and "All the tests" in text and "Ended:   Stopped" in text and not text.startswith("Result:  PASS"), text)
+	one.start()
+	wait(one)
+	text = logs_of(place)[-1][1]
+	expect("a log of all the tests, passed", text.startswith("Result:  PASS") and one.report() in text, text)
+	real, practice.a_fault = practice.a_fault, lambda board: prove.Fault("RAM: A8 stuck low", Bent(ram_address=lambda name, at: at & ~0x100), {"RAM"})
+	one.change("source", "practice-fault")
+	one.start("ram-ram")
+	wait(one)
+	practice.a_fault = real
+	text = logs_of(place)[-1][1]
+	expect("a log of a fault, with where it may be", text.startswith("Result:  FAULT FOUND") and "Where the fault may be:" in text and "RAM: A8 stuck low" in text, text)
+	one.change("source", "practice")
+	one.change("machine", "bbc-b")
+	one.start("sticks")
+	while not one.state()["sticks"]["ready"]:
+		time.sleep(0.01)
+	one.fire(0, 0, True)
+	time.sleep(0.05)
+	one.fire(0, 0, False)
+	time.sleep(0.1)
+	one.finish_hand()
+	wait(one)
+	name, text = logs_of(place)[-1]
+	expect("a log has what was seen of the joysticks", name.startswith("bbc-b-") and "Seen to work: Left joystick: Fire" in text and not text.startswith("Result:  PASS") and "Not seen: " in text, text)
+	one.start("keys")
+	time.sleep(0.2)
+	one.stop()
+	wait(one)
+	text = logs_of(place)[-1][1]
+	expect("a keyboard test that was stopped says so", "Ended:   Stopped" in text and text.startswith("Result:  NOT FINISHED"), text)
+	one.start("sticks")
+	while not one.state()["sticks"]["ready"]:
+		time.sleep(0.01)
+	for stick in (0, 1):
+		one.fire(stick, 0, True)
+		time.sleep(0.05)
+		one.fire(stick, 0, False)
+		time.sleep(0.1)
+		for value in (255, 0):
+			one.move(stick, 0, value)
+			one.move(stick, 1, value)
+			time.sleep(0.15)
+	one.stop()
+	wait(one)
+	text = logs_of(place)[-1][1]
+	expect("Stop after everything was seen to work is a pass", text.startswith("Result:  PASS") and "Ended:   Finished" in text and "Not seen" not in text, text)
+	one.change("source", "real")
+	one.start("start")
+	wait(one)
+	text = logs_of(place)[-1][1]
+	expect("an error is in the log", "the real one" in text and "Ended:   Error: there is no hardware" in text and text.startswith("Result:  NONE. Nothing was found out"), text)
+	expect("one log for each test", len(logs_of(place)) == 8, len(logs_of(place)))
+	written = [session.logs.write(place, "/some/where/mine.json", one.board, [], [], when=0) for _ in range(2)]
+	expect("two at the same second, for a machine from a file", [os.path.basename(path)[:5] for path in written] == ["mine-"] * 2 and written[1][:-4] == written[0][:-4] + "-2", written)
+	with open(os.path.join(folder, "a file"), "w"):
+		pass
+	one.keep_log(os.path.join(folder, "a file"))
+	one.change("source", "practice")
+	one.start("keyboard")
+	state = wait(one)
+	expect("a log that can't be written is told, and the result stays", state["message"]["error"] and "log couldn't be written" in state["message"]["text"] and statuses(state)["keyboard"] == "pass", state["message"])
+	one.keep_log(place)
+	expect("the folder is kept", session.Session(folder).state()["log"] == place)
+
+
 def every_key(one):
 	"""A made-up Model B's keyboard: untouched, then each key, then with a fault."""
 	def press_all():
@@ -148,6 +244,7 @@ def sticks(one):
 	use(0)
 	state = one.state()["sticks"]["sticks"]
 	expect("one joystick was moved and the other wasn't", state[0]["done"] and not state[1]["plugged"], state)
+	expect("only the one that got to every end is covered", state[0]["covered"] and not state[1]["covered"], state)
 	one.finish_hand()
 	state = wait(one)
 	expect("one works, and nothing is said of the other", statuses(state)["sticks"] == "untested" and "PASS        Left joystick" in one.report() and "NOT TESTED  Right joystick" in one.report(), one.report())
@@ -297,6 +394,15 @@ def window(folder: str, pictures: str):
 		until("window.VM && VM.app && VM.app.state()", "the page and the program are connected")
 		until("document.querySelectorAll('.test').length >= 10", "the Master's tests")
 		picture("1-start")
+		kept, chosen = os.path.join(folder, "logs"), []
+		ask, shown.create_file_dialog = shown.create_file_dialog, lambda *_, **__: chosen
+		click("#keep-log")
+		time.sleep(0.5)
+		until("!document.getElementById('keep-log').checked && !VM.app.state().log", "no folder was chosen, so no log")
+		chosen.append(kept)
+		click("#keep-log")
+		until("document.getElementById('keep-log').checked && VM.app.state().log", "a log is wanted")
+		shown.create_file_dialog = ask
 		click("#btn-start")
 		until("document.getElementById('dlg-confirm').open", "it warns before it resets a real machine")
 		click("#confirm-ok[value=ok]")
@@ -315,6 +421,9 @@ def window(folder: str, pictures: str):
 		until("VM.app.state().verdict && !VM.app.state().busy", "finished")
 		until("document.querySelectorAll('#tests .mark.pass').length === 4 && document.querySelector('#findings h1').textContent === 'No fault found'", "all four passed")
 		picture("4-passed")
+		expect("a test in the window writes a log", "No fault found" in logs_of(kept)[-1][1] and logs_of(kept)[-1][0].startswith("simple6502-"), logs_of(kept))
+		click("#keep-log")
+		until("!document.getElementById('keep-log').checked && !VM.app.state().log", "no more logs")
 		pick("What to test", "practice-fault")
 		until("VM.app.state().source === 'practice-fault'", "a board with a fault")
 		real, practice.a_fault = practice.a_fault, lambda board: prove.Fault("RAM: A8 stuck low", Bent(ram_address=lambda name, at: at & ~0x100), {"RAM"})
@@ -390,6 +499,22 @@ def window(folder: str, pictures: str):
 		until("VM.app.state().verdict && !VM.app.state().busy && document.querySelector('#findings h1').textContent === 'Fault found'", "an end that wasn't reached")
 		picture("11-joystick-fault")
 		expect("and which end", "Up and down never gets fully up" in api._session.report(), api._session.report())
+		joysticks.faults = lambda board: [joysticks.Fault("nothing here")]
+		click("#btn-sticks")
+		until("VM.app.state().busy === 'sticks' && VM.app.state().sticks.ready && document.querySelector('.stick.able .dot')", "the joysticks again")
+		pointer('[data-stick="1"]', "pointerdown", 0.5, 0.5)
+		for across, down in ((0, 0.5), (0, 0), (1, 0)):
+			pointer('[data-stick="1"]', "pointermove", across, down)
+			time.sleep(0.25)
+		until("document.querySelector('[data-stick=\"1\"] .reached') && !document.querySelector('.stick.covered')", "not all of the square yet")
+		pointer('[data-stick="1"]', "pointermove", 1, 1)
+		until("document.querySelector('[data-stick=\"1\"].covered') && !document.querySelector('[data-stick=\"0\"].covered')", "all of it, though Fire wasn't pressed")
+		pointer('[data-stick="1"]', "pointermove", 0.6, 0.4)
+		time.sleep(0.25)
+		pointer('[data-stick="1"]', "pointerup", 0.6, 0.4)
+		picture("12-covered")
+		click("#btn-stop")
+		until("!VM.app.state().busy", "stopped")
 		joysticks.faults = kinds
 		pick("Machine", "master128")
 		until("VM.app.state().machine === 'master128'", "a Master")
@@ -418,6 +543,7 @@ def main() -> int:
 		if len(sys.argv) > 1:
 			window(os.path.join(folder, "window"), sys.argv[1])
 		else:
+			the_logs(os.path.join(folder, "logs"))
 			behind(os.path.join(folder, "behind"))
 	print("%d failed" % len(FAILED) if FAILED else "All passed")
 	return 1 if FAILED else 0

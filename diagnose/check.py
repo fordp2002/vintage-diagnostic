@@ -536,7 +536,8 @@ def never_tested(board: Board) -> list:
 	return found + ["%s, as you said it isn't fitted" % item.name for item in board.without]
 
 
-def report(board: Board, lines: List[Line], places: list = (), out=None):
+def report(board: Board, lines: List[Line], places: list = (), out=None, whole: bool = True):
+	"""Whole is whether to say what is never tested, which one test alone needn't."""
 	out = out or sys.stdout
 	print(board.name, file=out)
 	for line in lines:
@@ -561,4 +562,5 @@ def report(board: Board, lines: List[Line], places: list = (), out=None):
 		print("\nThis is for one fault. Don't replace a chip because of one line above: wrong bytes from a chip don't show that it is bad.", file=out)
 		if any(place.tag == "conflict" for place in places):
 			print("To look for a bus conflict: with the power off, take out a chip or card that the test doesn't need, and record again. It needs only the CPU, its clock and the test ROM. If the wrong bytes are gone, suspect that one or what selects it.", file=out)
-	print("Never tested: %s." % "; ".join(never_tested(board)), file=out)
+	if whole:
+		print("Never tested: %s." % "; ".join(never_tested(board)), file=out)

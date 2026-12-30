@@ -296,6 +296,12 @@ p
 	min-height: 28px;
 }
 
+#log .check
+{
+	min-height: 0;
+	gap: 6px;
+}
+
 #dlg-screen img
 {
 	display: block;
@@ -361,15 +367,21 @@ p
 	cursor: crosshair;
 }
 
-.stick.good
+.stick.covered
 {
 	border-color: var(--green);
+	background: color-mix(in srgb, var(--green) 65%, var(--raised));
+}
+
+.stick.covered .reached
+{
+	background: none;
 }
 
 .stick .reached
 {
 	position: absolute;
-	background: color-mix(in srgb, var(--green) 25%, transparent);
+	background: color-mix(in srgb, var(--amber) 25%, transparent);
 }
 
 .stick .dot

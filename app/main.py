@@ -61,6 +61,14 @@ class Api:
 		path = self._ask(False, file_types=("KiCad boards (*.kicad_pcb)", "All files (*.*)"))
 		return self._session.choose_pcb(path) if path else None
 
+	def keep_log(self, wanted):
+		"""The folder is asked for here, so the page can't choose where to write."""
+		if not wanted:
+			return self._session.keep_log("")
+		import webview
+		picked = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+		return self._session.keep_log(os.path.abspath(picked if isinstance(picked, str) else picked[0])) if picked else None
+
 	def show_board(self):
 		return self._session.show_board()
 

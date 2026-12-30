@@ -134,6 +134,18 @@ VM.app = (function ()
 		const missing = state.shown && state.missing.length > 0 ? "Not on the KiCad board: " + state.missing.join(", ") : "";
 		part("status", [state.message, missing], () => el("span", { text: state.message.error ? missing : state.message.text || missing }));
 		part("progress", state.progress, () => el("span", { text: state.progress }));
+		part("log", state.log, function ()
+		{
+			const tick = el("input", { type: "checkbox", id: "keep-log", checked: !!state.log, onchange: function ()
+			{
+				ask("keep_log", tick.checked).then(function ()
+				{
+					drawn.log = null;     // no folder was chosen: the tick goes again
+					draw();
+				});
+			} });
+			return el("label", { class: "check", title: state.log ? "Each test writes a text file in " + state.log : "Write a text file for each test, in a folder that you choose" }, [tick, "Keep a log"]);
+		});
 	}
 
 	// ------------------------------------------------------------ the top bar
@@ -374,7 +386,7 @@ VM.app = (function ()
 					el("span", { class: "reached", style: "left:" + wide[0] * 100 + "%;width:" + (wide[1] - wide[0]) * 100 + "%;top:" + high[0] * 100 + "%;height:" + (high[1] - high[0]) * 100 + "%" }),
 					el("span", { class: "dot", style: "left:" + share(x, x.now) * 100 + "%;top:" + share(y, y.now) * 100 + "%" }));
 			}
-			parts.push(el("div", { class: "stick" + (able ? " able" : "") + (stick.done ? " good" : ""), "data-stick": n, role: "img", "aria-label": stick.axes.map((axis) => axis.name + " " + axis.now).join(", "), onpointerdown: function (event)
+			parts.push(el("div", { class: "stick" + (able ? " able" : "") + (stick.covered ? " covered" : ""), "data-stick": n, role: "img", "aria-label": stick.axes.map((axis) => axis.name + " " + axis.now).join(", "), onpointerdown: function (event)
 			{
 				if (able)
 				{

@@ -71,6 +71,10 @@ class Stick:
 	def plugged(self) -> bool:
 		return any(button.done() for button in self.buttons)
 
+	def covered(self) -> bool:
+		"""Did it get to every end, whether or not its buttons were seen?"""
+		return bool(self.axes) and all(axis.done() for axis in self.axes)
+
 	def done(self) -> bool:
 		return self.plugged() and all(one.done() for one in self.axes + self.buttons)
 
@@ -153,7 +157,7 @@ class Watch:
 
 	def state(self) -> dict:
 		"""For the window."""
-		return {"ready": bool(self.rounds), "sticks": [{"name": stick.name, "plugged": stick.plugged(), "done": stick.done(),
+		return {"ready": bool(self.rounds), "sticks": [{"name": stick.name, "plugged": stick.plugged(), "done": stick.done(), "covered": stick.covered(),
 			"axes": [{"name": axis.spec["name"], "low": axis.spec["low"], "high": axis.spec["high"], "now": axis.now, "least": axis.low, "most": axis.high} for axis in stick.axes],
 			"buttons": [{"name": button.spec["name"], "now": bool(button.now), "done": button.done()} for button in stick.buttons]} for stick in self.sticks]}
 

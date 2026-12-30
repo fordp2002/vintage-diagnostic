@@ -19,6 +19,7 @@ The test programs use no RAM: no stack, no variables and no subroutines. They ne
 | `check.py` | Compares, and says what was right and what was wrong |
 | `where.py` | Works out where the fault may be |
 | `tests.py` | The programs as tests that people choose from |
+| `logs.py` | Writes the log of a test, for the window and the command |
 | `kicad.py` | Shows chips, pins and nets in KiCad's PCB editor. `../tools/selftest_kicad.py` tests it with a real KiCad in a hidden window |
 | `live.py` | Records a real board |
 | `practice.py` | A made-up board, with or without a fault, to practise on |

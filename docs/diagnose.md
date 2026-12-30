@@ -80,6 +80,7 @@ Add `--master` on a Master. When it says so, press the button of each joystick t
 | `record --master` | The board is a Master 128, with two One ROMs |
 | `record --test NAME` | Only this test, again if it was done before. `tools/diagnose.py tests test1` lists them |
 | `keys --master`, `sticks --master` | The same, for the keyboard and the joysticks |
+| `check --log FOLDER`, `keys --log FOLDER`, `sticks --log FOLDER` | Also write the report to a text file there, named after the machine, the date and the time. For `check` that is when you checked, not when it was recorded |
 | `probe --on NAME` | The points for one chip, ROM or RAM, whether or not anything is wrong with it: `--on "Main RAM"` |
 
 ## What it tests, in this order

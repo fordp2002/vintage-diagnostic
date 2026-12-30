@@ -13,6 +13,7 @@ import os
 import random
 import sys
 import threading
+import time
 import zlib
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +27,7 @@ import keyboard  # noqa: E402
 import joysticks  # noqa: E402
 import kicad  # noqa: E402
 import live  # noqa: E402
+import logs  # noqa: E402
 import onerom_usb  # noqa: E402
 import practice  # noqa: E402
 import probe  # noqa: E402
@@ -51,7 +53,7 @@ class Session:
 		self.home, self.workers = home, workers
 		self.lock = threading.RLock()
 		self.revision = 0
-		self.settings = {"machine": DEFAULT, "mode": AUTOMATIC, "source": REAL, "machines": {}, "files": []}
+		self.settings = {"machine": DEFAULT, "mode": AUTOMATIC, "source": REAL, "machines": {}, "files": [], "log": ""}
 		try:
 			with open(self._settings_file(), "r", encoding="utf-8") as f:
 				self.settings.update(json.load(f))
@@ -166,6 +168,14 @@ class Session:
 			self._save()
 			return self.state()
 
+	def keep_log(self, folder: str) -> dict:
+		"""Write a log of each test in this folder, or none if it is empty."""
+		with self.lock:
+			self.settings["log"] = folder
+			self._save()
+			self._changed()
+			return self.state()
+
 	def add_file(self, path: str) -> dict:
 		"""A board's file of the user's own."""
 		with self.lock:
@@ -216,7 +226,7 @@ class Session:
 				"revision": self.revision, "machines": self.machines(), "machine": self.settings["machine"],
 				"name": self.board.name, "mode": self.settings["mode"], "source": self.settings["source"],
 				"master": self.is_master(), "real": real, "busy": self.busy, "stopping": self.stopping.is_set(),
-				"looping": bool(self.looping), "message": self.message, "progress": self.progress,
+				"looping": bool(self.looping), "log": self.settings["log"], "message": self.message, "progress": self.progress,
 				"left": real and self.is_master() and not self.busy and not self.looping and os.path.exists(self._kept()),
 				"ram": [{"name": item.name, "fitted": item.name not in self._mine()["without"]} for item in self.board.items + self.board.without if item.kind == "ram"],
 				"pcb": os.path.basename(self._pcb()), "viewing": self.viewing, "shown": bool(self.view), "missing": self.missing,
@@ -410,8 +420,46 @@ class Session:
 					self.fault = practice.a_fault(self.board)
 			else:
 				self.fault = None
-			self._begin("tests", lambda: self._run(key))
+			self._begin("tests", lambda: self._logged(key, lambda: self._run(key)))
 			return self.state()
+
+	def _logged(self, key: str, work) -> str:
+		"""Do this test, or all of them, and write the log if one is wanted, however it ends."""
+		began = time.time()
+		try:
+			said = work()
+		except BaseException as error:
+			try:
+				self._log(key, began, "Stopped" if isinstance(error, Stopped) else "Error: %s" % (str(error) or type(error).__name__))
+			except OSError:
+				pass			# what went wrong first is what must be shown
+			raise
+		# Stop is as good an end as any, once everything was seen to work
+		cut_short = key in self.watches and not self.finished and check.status(self.done[key]) != 0
+		try:
+			self._log(key, began, said or ("Stopped" if cut_short else "Finished"))
+		except OSError as error:
+			raise diagnose.Problem("The test is done, but its log couldn't be written: %s" % error)
+		return said
+
+	def _log(self, key: str, began: float, ended: str):
+		with self.lock:
+			if not self.settings["log"]:
+				return
+			about = [("Machine", "the real one" if self.settings["source"] == REAL else "made up, for practice"),
+				("Test", tests.find(self.tests, key).name if key else "All the tests"), ("Ended", ended)]
+			if self.message["error"]:
+				about.append(("Warning", self.message["text"]))
+			if self.fault:
+				about.append(("Fault", "%s (the made-up one)" % self.fault.name))
+			judged = bool(self.verdict) and self.verdict[0] == key
+			places = self.verdict[2] if judged else []
+			if judged and not key:
+				lines = self.verdict[1]
+			else:			# one test, or those that were done before it ended
+				lines = [line for test in self.tests if not key or test.key == key for line in self.done.get(test.key, [])]
+			works = self.watches[key].works() if key in self.watches else None
+			logs.write(self.settings["log"], self.settings["machine"], self.board, about, lines, places, works, began, not key, not judged)
 
 	def _run(self, key: str) -> str:
 		recorder, finish = self._connect()
@@ -475,7 +523,7 @@ class Session:
 			self.done.pop(key, None)
 			self.watches[key] = hand.module.Watch(self.board)
 			self._look(kicad.for_hand(self.board, hand))
-			self._begin(key, lambda: self._watch(hand))
+			self._begin(key, lambda: self._logged(key, lambda: self._watch(hand)))
 			return self.state()
 
 	def finish_hand(self) -> dict:
