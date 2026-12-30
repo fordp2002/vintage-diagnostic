@@ -65,7 +65,7 @@ For a BBC Micro or Master, with analogue joysticks.
 
 **A joystick whose fire button was never seen counts as not plugged in.** An empty socket can look like a joystick that moves, so the button is how the test knows. If the dot doesn't get to an edge, that is more often the joystick than the computer: try another one.
 
-It has been tried with made-up joysticks and in an emulator only, not yet on a real machine.
+It has been tried on a real Master 128, and worked. On a Model B it has been tried with made-up joysticks and in an emulator only.
 
 ## Probe with an oscilloscope
 

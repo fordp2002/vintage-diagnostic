@@ -274,8 +274,8 @@ A round can have more than one part, for a converter that does one channel at a 
 | A working board passes | A real Master 128, 30 December 2026: all 19 test ROMs, the last with the 120 stages of the long RAM test, in under 4 minutes. Since then the last part of the long RAM test stores &FF instead of &00, which has been tried on simulated boards only. Everything in its file passed but sideways RAM 6 and 7, which it doesn't have |
 | `record` without `--master` | With a made-up board only |
 | `probe` | With a made-up board and scope. Its clock check also with 160 captures of a real Master's clock from a Hantek MSO5102D, all right. The loops never on a real board |
-| `record --test`, `probe --on` | With made-up boards only |
-| The joysticks | With made-up joysticks, and the real code in the jsbeeb emulator, for a Model B and a Master: each channel and button was read right. Never on a real machine |
+| `record --test`, `probe --on` | With made-up boards only, but for `--test keyboard` and `--test joysticks`: see below |
+| The joysticks | With made-up joysticks, and the real code in the jsbeeb emulator, for a Model B and a Master: each channel and button was read right. On a real, working Master 128, 30 December 2026: `record --test joysticks` passed with nobody touching the port, and moving a joystick worked. Never on a real Model B |
 | A keyboard that isn't an Acorn's, and joysticks with switches | A made-up one only, read as on a Commodore 64. Never on a real one |
 | The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. On a real Master 128, 30 December 2026, in the window: the keys worked, BREAK wasn't pressed. `record --test keyboard` passed there too, and the Master's settings were as before. That was before the test was put in assembler. It still puts the same bytes on the bus, but for the address in one JMP. `keys` never on a real machine |
 | `simple6502` and `bbc-b` | Never on a real one |

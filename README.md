@@ -31,7 +31,7 @@ It is careful about blame. Wrong bytes from a chip don't show that the chip is b
 | Simple 65C02 board, like Ben Eater's | Simulated only |
 | Your own | [Write a file for it](docs/diagnose.md#a-file-for-your-board) |
 
-The keyboard test has been done on a real Master. The joystick test has only been simulated.
+The keyboard and joystick tests have been done on a real Master.
 
 **No real fault has been found with it yet.** All the faults so far were simulated.
 
