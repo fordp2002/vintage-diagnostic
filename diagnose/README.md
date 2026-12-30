@@ -12,7 +12,8 @@ The test programs use no RAM: no stack, no variables and no subroutines. They ne
 | `board.py`, `boards/` | What is on a board |
 | `programs.py` | Makes the test ROMs |
 | `march.py` | The long RAM test: what it should do, and what a recording shows |
-| `keyboard.py` | An Acorn's keyboard: its program, what a recording shows, and made-up keyboards with faults |
+| `keyboard.py` | Any keyboard: what a recording of its test shows, and made-up keyboards with faults |
+| `boards/*/keyboard.6502` | The tests of keyboards, in assembler. `../tools/build_tests.py` makes the `.json` beside each |
 | `check.py` | Compares, and says what was right and what was wrong |
 | `where.py` | Works out where the fault may be |
 | `tests.py` | The programs as tests that people choose from |
@@ -58,7 +59,9 @@ At each stage it also reads the registers and stores new values, to see that RAM
 
 ## The keyboard
 
-The program asks the keyboard for all 128 key numbers, one after the other, for ever. That takes about 1 ms. It asks through port A of the system VIA, and bit 7 of the answer says whether that key is down. The answers are on the data bus, so the PC sees them in the recording. Like the other programs it uses no RAM and decides nothing.
+How a keyboard is read is only in the assembler, and what the bytes mean only in the board's file: [how to write one](../docs/diagnose.md#a-test-for-its-keyboard). The PC runs the test in its simulated CPU to know what must be on the bus, and finds the reads by their labels.
+
+The Acorns' test asks the keyboard for all 128 key numbers, one after the other, for ever. That takes about 1 ms. It asks through port A of the system VIA, and bit 7 of the answer says whether that key is down. The answers are on the data bus, so the PC sees them in the recording. Like the other programs it uses no RAM and decides nothing.
 
 - **The number comes back in the same byte as the answer,** so a line of the port that is stuck or joined to another shows too.
 - **CA2** tells the MOS that some key is down. If it stays silent the keys can be read, but the MOS wouldn't notice them.
@@ -67,7 +70,7 @@ The program asks the keyboard for all 128 key numbers, one after the other, for 
 - **Both SHIFT keys have the same number,** so it must be seen twice.
 - **On a Master the same port goes to the clock chip,** which has the settings in it. The program holds that chip's enable low, so nothing can be stored there. In jsbeeb the settings were as before.
 
-`selftest_keyboard.py` puts each fault at each place where it can be: 237 on a Model B and 311 on a Master. Each was found and named. It also types badly, with keys that overlap, and no good key may be called dead for that.
+`selftest_keyboard.py` puts each fault at each place where it can be: 237 on a Model B, 311 on a Master, and 174 on a made-up keyboard that is read as on a Commodore 64. Each was found and named. It also types badly, with keys that overlap, and no good key may be called dead for that.
 
 ## The oscilloscope
 

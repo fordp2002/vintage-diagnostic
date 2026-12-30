@@ -75,6 +75,14 @@ def conditions(items) -> list:
 BREAK = -1			# in place of a key's number: it goes to RESET
 
 
+def key_number(text: str) -> int:
+	"""10 is read &10 of the test's, at the bit that the file gives for all of them. 3.5 is read 3, bit 5."""
+	read, dot, bit = text.partition(".")
+	if dot and int(bit) > 7:
+		raise ValueError
+	return number(read) * 8 + int(bit) if dot else number(read)
+
+
 def key_rows(rows: list) -> list:
 	"""["+0.5 Q=10 SPACE_BAR=62*8"]: a gap, a key and its number, and a wide key. A _ is a space in its name.
 	As rows of (name, number, width), all as wide. A gap has no name and no number."""
@@ -83,14 +91,14 @@ def key_rows(rows: list) -> list:
 		row = []
 		for word in text.split():
 			try:
-				if word[0] == "+":
+				if word[0] == "+" and "=" not in word:
 					row.append(("", None, float(word[1:])))
 					continue
 				name, _, rest = word.rpartition("=")
 				which, _, width = rest.partition("*")
 				if not name:
 					raise ValueError
-				row.append((name.replace("_", " "), BREAK if which == "RESET" else number(which), float(width or 1)))
+				row.append((name.replace("_", " "), BREAK if which == "RESET" else key_number(which), float(width or 1)))
 			except ValueError:
 				raise BoardError("%s should be like Q=10, SPACE=62*8 or +0.5" % word) from None
 		found.append(row)
@@ -102,10 +110,33 @@ def key_rows(rows: list) -> list:
 	return found
 
 
-def keyboard(one: dict) -> dict:
-	"""How an Acorn's keyboard is read. keyboard.py explains it."""
-	return {**one, "keys": key_rows(one["keys"]), "port": number(one["port"]), "flags": number(one["flags"]), "links": [number(link) for link in one.get("links", [])],
-		**{key: pairs(one[key]) for key in ("setup", "by_hand", "by_itself")}}
+def span(text: str) -> tuple:
+	"""Bits "4-6" as (4, 7): how far to move a number down, and what to keep of it then."""
+	first, _, last = text.partition("-")
+	return int(first), (1 << int(last or first) - int(first) + 1) - 1
+
+
+def keyboard(one: dict, folder: str) -> dict:
+	"""How to understand what the keyboard's test reads. keyboard.py explains it. The test itself, with every
+	address, is in assembler."""
+	with open(os.path.join(folder, one["program"]), "r", encoding="utf-8") as f:
+		built = json.load(f)
+	labels = {name: number(value) for name, value in built["labels"].items()}
+	for name in ("start", "pause", "pause_end", "round", "keys", "keys_end"):
+		if name not in labels:
+			raise BoardError("%s has no label %s" % (one["program"], name))
+	words = " ".join(one["keys"]).split()
+	matrix, echo, flag = one["matrix"], one.get("echo"), one.get("flag")
+	if flag and "flag" not in labels:
+		raise BoardError("%s has no label flag" % one["program"])
+	which = [word.rpartition("=")[2].partition("*")[0] for word in words if "=" in word]
+	bits = {"." in one for one in which if one != "RESET"}
+	if len(bits) > 1:
+		raise BoardError("either all keys have a bit, as Q=7.6, or none")
+	each_bit = True in bits
+	return {**one, "each_bit": each_bit, "code": bytes.fromhex("".join(built["code"])), "labels": labels, "keys": key_rows(one["keys"]),
+		"links": [number(link) for link in one.get("links", [])], "echo": {**echo, "bits": span(echo["bits"])} if echo else None,
+		"matrix": {"from": number(matrix.get("from", "0")), "column": span(matrix["column"]), "row": span(matrix["row"])}, "flag": flag}
 
 
 def chips(text) -> dict:
@@ -145,7 +176,7 @@ class Board:
 		self.irq = data.get("irq", "any chip on it")
 		self.interrupts = data.get("interrupts", True)
 		self.parts = data.get("parts", {})		# chip: its reference on a KiCad board, if that isn't its name
-		self.keyboard = keyboard(data["keyboard"]) if "keyboard" in data else None
+		self.keyboard = keyboard(data["keyboard"], os.path.dirname(path)) if "keyboard" in data else None
 		self.served = data.get("served", "socket")		# "megarom": by another One ROM than the one that records
 		if self.served not in ("socket", "megarom"):
 			raise BoardError("served should be socket or megarom, not %s" % self.served)

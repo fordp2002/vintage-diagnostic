@@ -202,12 +202,39 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `select_pin` | For another chip, the pin that is low when it is selected, for `probe`: `"pin 20, CE"` |
 | `stretched` | Addresses for which the CPU's clock is held high for longer, as on a Model B. For `probe` only |
 | `bus` | A name for data lines that several chips share. If all are wrong in the same way, that is suspected |
-| `keyboard` | How the keyboard is read. So far this can only be as an Acorn does it: see `bbc-b.json` and `master128.json` |
-| `keyboard`, `keys` | What to draw, a row at a time: `"+0.5 Q=10 SPACE=62*8 BREAK=RESET"` is a gap of half a key, a key with its number, one that is 8 keys wide, and one that goes to RESET |
+| `keyboard` | [How its keyboard is tested](#a-test-for-its-keyboard) |
 | `served` | `megarom` if a second One ROM holds the test ROM, as on a Master. Not needed otherwise |
 | `not_tested` | What to list as never tested. Be honest here: the report relies on it |
 
 **Anything that you leave out isn't tested, and the report can't know.** Put it in `not_tested`.
+
+### A test for its keyboard
+
+The test is a small program in 6502 assembler that reads the whole keyboard again and again. All that is special about reading it goes there, with every address. Your board's file then says what was read. No Python is needed.
+
+1. Copy `diagnose/boards/acorn/keyboard.6502`, or `tools/made_up/keyboard.6502` for a keyboard with columns and rows, as on a Commodore 64. Put it in a folder of its own in `diagnose/boards/`. It may use no RAM, and nothing that it reads may decide what it does next.
+2. Give it these labels:
+
+| Label | At |
+| --- | --- |
+| `start` | The set-up. The `ORG` must leave room for the stores in `setup`: &200 bytes after the start of the ROM is plenty |
+| `pause`, `pause_end`, `round` | `INCLUDE "common/round.6502"` after the set-up makes these. End the test with `JMP round` |
+| `keys`, `keys_end` | Before and after the instructions that read the keys. Every byte that they read from a device counts, in order from 0 |
+| `flag` | An instruction that reads whether any key is down, if the machine has such a thing |
+
+3. Run `tools/build_tests.py`. It needs [BeebAsm](https://github.com/stardot/beebasm).
+4. Add `keyboard` to your board's file:
+
+| In `keyboard` | Meaning |
+| --- | --- |
+| `program` | What `build_tests.py` made, from the folder that your board's file is in |
+| `keys` | The keys as they stand, a row at a time: `"+0.5 Q=7.6 SPACE=7.4*9 BREAK=RESET"` is a gap of half a key, a key that is bit 6 of read 7, one that is 9 keys wide, and one that goes to RESET. If each read is for one key, leave out the bit: `Q=10`. The reads are in hex |
+| `answer` | `down`: the level of a key that is down, 0 or 1. `name`: what the line is called. `bit`: which it is, if the keys don't say |
+| `matrix` | The bits of a key's number that are its `column` and its `row`, such as `"3-5"`. If the keys have bits, the number is the read times 8, plus the bit. `from`: the first number that is in the matrix |
+| `echo` | `bits` of each read that must give back what was just stored at the same address, and their `name` |
+| `flag` | The `bit` at the label `flag`, its `name`, and what doesn't work `without` it |
+| `links` | Numbers that look pressed, but are links on the keyboard's board |
+| `chip`, `parts`, `shares` | The chip that reads the keyboard, the parts to show in KiCad, and what else is on the same lines |
 
 ## What has been tried
 
@@ -220,5 +247,6 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `record` without `--master` | With a made-up board only |
 | `probe` | With a made-up board and scope. Its clock check also with 160 captures of a real Master's clock from a Hantek MSO5102D, all right. The loops never on a real board |
 | `record --test`, `probe --on` | With made-up boards only |
-| The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. On a real Master 128, 30 December 2026, in the window: the keys worked, BREAK wasn't pressed. `record --test keyboard` passed there too, and the Master's settings were as before. `keys` never on a real machine |
+| A keyboard that isn't an Acorn's | A made-up one only, read as on a Commodore 64. Never on a real one |
+| The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. On a real Master 128, 30 December 2026, in the window: the keys worked, BREAK wasn't pressed. `record --test keyboard` passed there too, and the Master's settings were as before. That was before the test was put in assembler. It still puts the same bytes on the bus, but for the address in one JMP. `keys` never on a real machine |
 | `simple6502` and `bbc-b` | Never on a real one |

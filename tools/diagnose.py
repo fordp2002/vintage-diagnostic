@@ -11,7 +11,7 @@ Find faults on a 6502 board with a One ROM in place of its ROM. diagnose/README.
                                            and another, with the RESET lead, records
   diagnose.py tests FOLDER                 the tests that these are
   diagnose.py record FOLDER --test NAME    only this test, again if it was done before
-  diagnose.py keys FOLDER                  an Acorn's keyboard: press each key and see it here. On a Master, with --master
+  diagnose.py keys FOLDER                  the keyboard: press each key and see it here. On a Master, with --master
   diagnose.py check FOLDER                 what the recordings show
   diagnose.py probe FOLDER                 after a fault: the points to probe with an oscilloscope
   diagnose.py probe FOLDER --on NAME       the points for this chip, ROM or RAM, with or without a fault
@@ -542,7 +542,7 @@ def main() -> int:
 	one = commands.add_parser("tests", help="the tests of the board that the folder is for")
 	one.add_argument("folder")
 	one.set_defaults(do=show_tests)
-	one = commands.add_parser("keys", help="press each key of an Acorn's keyboard, and see which work")
+	one = commands.add_parser("keys", help="press each key of the keyboard, and see which work")
 	one.add_argument("folder")
 	one.add_argument("--master", action="store_true", help="on a Master, with a One ROM as its MegaROM and another that records")
 	one.set_defaults(do=keys)

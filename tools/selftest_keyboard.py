@@ -29,6 +29,7 @@ from check import FAIL, NOT_TESTED, PASS  # noqa: E402
 from keyboard import BREAK  # noqa: E402
 from practice import MadeUp  # noqa: E402
 
+MADE_UP = os.path.join(TOP, "tools", "made_up", "board.json")		# not an Acorn's
 JSBEEB = os.environ.get("JSBEEB") or os.path.join(TOP, "..", "jsbeeb")
 FAILED = []
 
@@ -105,7 +106,7 @@ def good_ones(board):
 	expect("%s: BREAK isn't called dead because nobody pressed it" % name, [line.verdict for line in person.watch.result(True)] == [PASS, NOT_TESTED], text_of(person.watch.result(True)))
 	expect("%s: every row is as wide" % name, len({sum(width for _, _, width in row) for row in keyboard.rows(board)}) == 1)
 	person = Person(board)
-	person.press(0x41)
+	person.press(next(number for number in person.watch.names if person.watch.plan.scanned(number) and person.watch.copies[number] == 1))
 	said = person.watch.result(False)
 	expect("%s: Stop doesn't call the other keys dead" % name, said[0].verdict == NOT_TESTED and "1 of" in said[0].notes[0], text_of(said))
 
@@ -118,7 +119,7 @@ def good_ones(board):
 		for number in numbers:
 			shift = dice.random() < 0.1 and number > 1
 			if shift:
-				person.keys.pressed = {keyboard.SHIFT}
+				person.keys.pressed = {0}				# SHIFT
 				person.tick()
 			person.keys.pressed.add(number)
 			person.tick(dice.randrange(1, 4))
@@ -250,7 +251,9 @@ def a_file():
 
 def main() -> int:
 	a_file()
-	for name in ("bbc-b", "master128"):
+	built = subprocess.run([sys.executable, os.path.join(TOP, "tools", "build_tests.py"), "--check"], capture_output=True, text=True)
+	expect("the assembled tests are as their sources", built.returncode == 0, built.stdout + built.stderr)
+	for name in ("bbc-b", "master128", MADE_UP):
 		board = Board(name)
 		good_ones(board)
 		odd_ones(name, board)

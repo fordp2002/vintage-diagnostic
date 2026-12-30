@@ -136,7 +136,7 @@ class MadeUp:
 def main() -> int:
 	dice = random.Random(5)
 	# A working board must be right at every point, wherever R/W falls in the cycle
-	for path in sorted(os.listdir(BOARDS)):
+	for path in sorted(name for name in os.listdir(BOARDS) if name.endswith(".json")):
 		board = Board(os.path.join(BOARDS, path))
 		wrong, count = [], 0
 		for item in [board.rom] + board.items:

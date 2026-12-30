@@ -122,7 +122,7 @@ def main() -> int:
 	missed = address_lines()
 	expect("every address line, and every two joined, show in each data bit alone", not missed, str(missed[:5]))
 	expect("the CPU does as a real Master's did (%d cycles)" % known, known > 440)
-	for path in sorted(os.listdir(BOARDS)):
+	for path in sorted(name for name in os.listdir(BOARDS) if name.endswith(".json")):
 		board = Board(os.path.join(BOARDS, path))
 		programs = all_programs(board)
 		expect("%s: %d test ROMs" % (board.name, len(programs)), all(len(program.rom) == board.rom.size for program in programs))
