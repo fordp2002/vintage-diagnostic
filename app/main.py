@@ -79,6 +79,12 @@ class Api:
 	def start(self, key=""):
 		return self._session.start(key)
 
+	def finish_keys(self):
+		return self._session.finish_keys()
+
+	def press(self, number, down):
+		self._session.press(number, down)
+
 	def stop(self):
 		return self._session.stop()
 

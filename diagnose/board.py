@@ -72,6 +72,12 @@ def conditions(items) -> list:
 	return found
 
 
+def keyboard(one: dict) -> dict:
+	"""How an Acorn's keyboard is read. keyboard.py explains it."""
+	return {**one, "port": number(one["port"]), "flags": number(one["flags"]), "links": [number(link) for link in one.get("links", [])],
+		**{key: pairs(one[key]) for key in ("setup", "by_hand", "by_itself")}}
+
+
 def chips(text) -> dict:
 	if not text:
 		return {}
@@ -109,6 +115,7 @@ class Board:
 		self.irq = data.get("irq", "any chip on it")
 		self.interrupts = data.get("interrupts", True)
 		self.parts = data.get("parts", {})		# chip: its reference on a KiCad board, if that isn't its name
+		self.keyboard = keyboard(data["keyboard"]) if "keyboard" in data else None
 		rom = data["rom"]
 		self.rom = Item("rom", rom.get("name", "ROM"), number(rom["at"]), number(rom["size"]), chips=chips(rom.get("chip", "the ROM")), select_pin=rom.get("select_pin", ""))
 		self.rom_lines = rom.get("lines", "D%d at the ROM")

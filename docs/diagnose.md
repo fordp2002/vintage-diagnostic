@@ -49,6 +49,18 @@ The tests take the MOS's place in the working copy in the MegaROM's One ROM, and
 
 A Master that is too broken for a prompt needs the test ROM programmed into its MegaROM's One ROM, and there is no command for that yet.
 
+### Each key of the keyboard
+
+For a BBC Micro or Master. The computer's own screen and sound needn't work.
+
+```
+tools/diagnose.py keys test1
+```
+
+Add `--master` on a Master, where it too loses everything in memory. When it says so, press each key once, by itself, both SHIFT keys, and BREAK last. Each is named here when it is seen. Then press Return on the PC. **A key that you didn't press is called dead.** What the dead ones have in common is said too.
+
+`record` also looks at the keyboard, but expects that nobody touches it. It finds stuck keys, and a keyboard that doesn't answer.
+
 ## Options
 
 | Option | Meaning |
@@ -57,6 +69,7 @@ A Master that is too broken for a prompt needs the test ROM programmed into its 
 | `make --without NAME` | RAM that isn't fitted, by its name in the board's file: `--without "Sideways RAM 6"`. Can be given more than once |
 | `record --master` | The board is a Master 128, with two One ROMs |
 | `record --test NAME` | Only this test, again if it was done before. `tools/diagnose.py tests test1` lists them |
+| `keys --master` | The same, for the keyboard |
 | `probe --on NAME` | The points for one chip, ROM or RAM, whether or not anything is wrong with it: `--on "Main RAM"` |
 
 ## What it tests, in this order
@@ -68,6 +81,7 @@ A Master that is too broken for a prompt needs the test ROM programmed into its 
 5. **The other ROMs,** if you gave `--image`.
 6. **RAM, quickly:** all of it is filled and read, twice.
 7. **RAM, slowly:** March C- with more patterns, with at least 4 seconds between storing a byte and reading it.
+8. **The keyboard, untouched:** that no key looks pressed, and that it answers.
 
 If RESET or the clock is wrong, `record` stops there, as nothing after it can be trusted. If the ROM is, it makes one more recording first: two programs rule out more causes than one.
 
@@ -188,6 +202,7 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `select_pin` | For another chip, the pin that is low when it is selected, for `probe`: `"pin 20, CE"` |
 | `stretched` | Addresses for which the CPU's clock is held high for longer, as on a Model B. For `probe` only |
 | `bus` | A name for data lines that several chips share. If all are wrong in the same way, that is suspected |
+| `keyboard` | For an Acorn's keyboard only. See `bbc-b.json` and `master128.json` |
 | `not_tested` | What to list as never tested. Be honest here: the report relies on it |
 
 **Anything that you leave out isn't tested, and the report can't know.** Put it in `not_tested`.
@@ -203,4 +218,5 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `record` without `--master` | With a made-up board only |
 | `probe` | With a made-up board and scope. Its clock check also with 160 captures of a real Master's clock from a Hantek MSO5102D, all right. The loops never on a real board |
 | `record --test`, `probe --on` | With made-up boards only |
+| The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. Never on a real machine |
 | `simple6502` and `bbc-b` | Never on a real one |

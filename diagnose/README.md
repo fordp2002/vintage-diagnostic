@@ -12,6 +12,7 @@ The test programs use no RAM: no stack, no variables and no subroutines. They ne
 | `board.py`, `boards/` | What is on a board |
 | `programs.py` | Makes the test ROMs |
 | `march.py` | The long RAM test: what it should do, and what a recording shows |
+| `keyboard.py` | An Acorn's keyboard: its program, what a recording shows, and made-up keyboards with faults |
 | `check.py` | Compares, and says what was right and what was wrong |
 | `where.py` | Works out where the fault may be |
 | `tests.py` | The programs as tests that people choose from |
@@ -23,7 +24,7 @@ The test programs use no RAM: no stack, no variables and no subroutines. They ne
 | `prove.py` | Looks for faults that would be missed, or blamed on the wrong part |
 | `../tools/diagnose.py` | The command |
 | `../app/` | [The window](../app/README.md) |
-| `../tools/selftest_diagnose.py`, `../tools/selftest_probe.py` | Test all of it, with made-up boards |
+| `../tools/selftest_diagnose.py`, `../tools/selftest_probe.py`, `../tools/selftest_keyboard.py` | Test all of it, with made-up boards |
 
 ## A pass has to be earned
 
@@ -55,6 +56,19 @@ A recording is only 0.18 seconds at 2 MHz, so the march is cut into stages with 
 
 At each stage it also reads the registers and stores new values, to see that RAM and registers don't share an address.
 
+## The keyboard
+
+The program asks the keyboard for all 128 key numbers, one after the other, for ever. That takes about 1 ms. It asks through port A of the system VIA, and bit 7 of the answer says whether that key is down. The answers are on the data bus, so the PC sees them in the recording. Like the other programs it uses no RAM and decides nothing.
+
+- **The number comes back in the same byte as the answer,** so a line of the port that is stuck or joined to another shows too.
+- **CA2** tells the MOS that some key is down. If it stays silent the keys can be read, but the MOS wouldn't notice them.
+- **BREAK has no number.** It is seen because the program starts again. The program pauses for 164 ms first, so that the PC can't miss it.
+- **Three keys at once can look like four,** as the keyboard has no diodes. So a key counts only if it came by itself.
+- **Both SHIFT keys have the same number,** so it must be seen twice.
+- **On a Master the same port goes to the clock chip,** which has the settings in it. The program holds that chip's enable low, so nothing can be stored there. In jsbeeb the settings were as before.
+
+`selftest_keyboard.py` puts each fault at each place where it can be: 237 on a Model B and 311 on a Master. Each was found and named. It also types badly, with keys that overlap, and no good key may be called dead for that.
+
 ## The oscilloscope
 
 PHI2 is always on channel 2, so each cycle is measured from PHI2's own falls in the same capture. A line is judged for its level just before PHI2 falls, and for how long it had been right by then. A 6502 needs 100 ns at 1 MHz and 50 ns at 2 MHz, unless the board's file says otherwise. At most 0.8 V is a 0 and at least 2.0 V is a 1. Anything else is in between.
@@ -80,9 +94,7 @@ On 30 December 2026:
 | --- | --- | --- | --- | --- | --- |
 | Simple 65C02 board | 1,171 | 0 | 0 | 0 | 1,093 |
 | BBC Model B | 2,249 | 0 | 0 | 0 | 1,740 |
-| BBC Master 128 | 2,459 | 0 | 0 | 0 | 2,352 |
-
-The Master's figures are from before the last part of the march was changed. It is being tried again.
+| BBC Master 128 | 2,459 | 0 | 0 | 0 | 2,286 |
 
 In the rest the right place is under "Not ruled out yet". Most reports give two to four places.
 

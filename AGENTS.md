@@ -6,7 +6,7 @@ Vintage Diagnostic finds faults on 6502 boards with a One ROM. It acts on real 4
 
 ## Rules for a real machine
 
-1. **Ask the user before** anything that resets a machine: `record`, `probe`, or a test in the window. Everything in the machine's memory is lost.
+1. **Ask the user before** anything that resets a machine: `record`, `keys`, `probe`, or a test in the window. Everything in the machine's memory is lost.
 2. **Never press the window's buttons, or start its tests from a script, with "The real machine" chosen and One ROMs connected,** unless the user has said yes. The self-tests replace everything that could reach one. Keep it so.
 3. **Never put faults on a real board to test this.** That is what the simulated boards are for.
 4. **Never use `onerom program` on a One ROM in a computer that is switched on.**
@@ -21,7 +21,7 @@ Vintage Diagnostic finds faults on 6502 boards with a One ROM. It acts on real 4
 
 ## Changing it
 
-- These need no hardware: `tools/selftest_diagnose.py`, `tools/selftest_probe.py`, `tools/selftest_app.py`.
+- These need no hardware: `tools/selftest_diagnose.py`, `tools/selftest_probe.py`, `tools/selftest_keyboard.py`, `tools/selftest_app.py`. With node and a checkout of [jsbeeb](https://github.com/mattgodbolt/jsbeeb) beside this repository, `selftest_keyboard.py` also runs the real code there. After a change to `diagnose/keyboard.py`, do that.
 - After a change to `app/`, also run `app/.venv/bin/python tools/selftest_app.py FOLDER`, and look at the pictures it makes. After a change to `diagnose/kicad.py`, run `app/.venv/bin/python tools/selftest_kicad.py`.
 - After a change to `diagnose/`, also run `diagnose/prove.py`. It must miss no fault, fail no good board, and never blame only the wrong places. If it doesn't, find out why: don't take the fault out.
 - **Never commit** ROMs, recordings of a machine (they contain parts of its ROMs), or One ROM serial numbers.

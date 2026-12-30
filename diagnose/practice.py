@@ -7,6 +7,7 @@ A made-up board to practise on and to test with. It can have a fault. No hardwar
 
 import random
 
+import keyboard
 import live
 import march
 import prove
@@ -24,6 +25,7 @@ class MadeUp:
 		self.dice = random.Random(1)
 		self.data = b""
 		self.program = None
+		self.keys = keyboard.Pretend(board) if board.keyboard else None
 		self.lap = None
 
 	def clock(self):
@@ -33,18 +35,26 @@ class MadeUp:
 		self.time += seconds
 
 	def load(self, rom):
-		self.program = next(program for program in self.programs if program.rom == rom)
+		if self.keys and rom == self.keys.plan.program.rom:
+			self.program = self.keys.plan.program
+		else:
+			self.program = next(program for program in self.programs if program.rom == rom)
 
 	def command(self, line, extra=0.0):
 		options = dict(word.split("=") for word in line.split()[1:])
 		size = int(options.get("bytes", 360444))
 		if options.get("reset") == "none":
 			self.time += self.late + self.dice.random() * 0.003
-			self.data = self.window(int((self.time - self.start) / self.cycle), size)
+			if self.keys and self.program is self.keys.plan.program:
+				self.data = self.keys.window(self.time, size)
+			else:
+				self.data = self.window(int((self.time - self.start) / self.cycle), size)
 		else:
 			self.time += int(options["hold"]) / 1000
 			self.start = self.time
-			self.data = bytes(size) if self.program.march else prove.record(self.board, self.program, self.fault, 0, 341000 if size > 341000 else size, self.lead)
+			if self.keys:
+				self.keys.started = self.time
+			self.data = bytes(size) if self.program.march or self.program.name == "keyboard" else prove.record(self.board, self.program, self.fault, 0, 341000 if size > 341000 else size, self.lead)
 		self.time += size * self.cycle
 		ticks = round(self.board.clock_ns * 75 / 1000 / 2)
 		self.phi2 = (ticks << 16 | ticks).to_bytes(4, "little") * (1000 if self.ticking else 0)

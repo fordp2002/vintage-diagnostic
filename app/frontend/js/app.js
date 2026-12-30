@@ -17,6 +17,7 @@ VM.app = (function ()
 	let chosen = "";                 // the test that is looked at
 	let followed = "";               // the test that was running when last drawn
 	const warned = {};               // machines whose owner has been told what a test does to them
+	let held = null;                 // the key of the made-up keyboard that the mouse holds down
 	const drawn = {};                // what each part was last drawn from
 
 	function api()
@@ -182,7 +183,7 @@ VM.app = (function ()
 		const manual = state.mode === "manual";
 		part("go", [state.busy, state.looping, state.stopping, manual, test().able, state.left], function ()
 		{
-			if (state.busy === "tests" || state.looping)
+			if (state.busy === "tests" || state.busy === "keys" || state.looping)
 			{
 				return el("button", { type: "button", class: "btn danger", id: "btn-stop", disabled: state.stopping, text: state.stopping ? "Stopping…" : state.looping ? "Stop the loop" : "Stop", onclick: () => ask("stop") });
 			}
@@ -269,8 +270,12 @@ VM.app = (function ()
 			state.left && el("div", {}, el("button", { type: "button", class: "btn primary", text: "Put it back", onclick: () => ask("put_back") }))]));
 		const one = test();
 		const manual = state.mode === "manual";
-		part("test", [one, manual, resting(), state.probe && state.probe.subject], function ()
+		part("test", [one, manual, resting(), state.probe && state.probe.subject, one.key === "keys" && [state.keyboard, state.busy, state.stopping, state.real, state.left]], function ()
 		{
+			if (one.key === "keys")
+			{
+				return keyboardOf(one);
+			}
 			const lines = one.lines.length
 				? el("div", { class: "card" }, one.lines.map(lineOf))
 				: el("p", { class: "muted", text: one.status === "running" ? "Running…" : one.able ? "Not done yet." : "It can’t be done until you choose the file that holds the other ROMs, in Set up." });
@@ -283,6 +288,58 @@ VM.app = (function ()
 					el("div", { class: "row" }, one.points.map((name) => el("button", { type: "button", class: "chip chipbtn", disabled: !resting(), "aria-pressed": String(!!state.probe && state.probe.subject === name), text: name, onclick: () => ask("points", name) })))])]);
 		});
 	}
+
+	// ------------------------------------------------------------ each key of the keyboard
+
+	function letGo()
+	{
+		if (held !== null)
+		{
+			api().press(held, false);
+			held = null;
+		}
+	}
+
+	function keyOf(key, k, able)
+	{
+		if (!key.name)
+		{
+			return el("span", { style: "flex:" + key.width + " 0 0" });
+		}
+		const is = (list) => list.includes(key.number);
+		const look = is(k.down) ? "down" : is(k.good) ? "good" : is(k.tied) ? "tied" : is(k.half) ? "half" : k.judged ? "dead" : "";
+		const words = { down: "down", good: "works", tied: "came with another", half: "seen once, and there are two", dead: "not seen" }[look] || "not pressed yet";
+		return el("span", { class: "key " + look + (able ? " able" : "") + (key.width === 1 && /\w{6}/.test(key.name) ? " long" : ""), "data-number": key.number, title: key.name + ": " + words, style: "flex:" + key.width + " 0 0", text: key.name.replace("KP ", ""), onpointerdown: function (event)
+		{
+			if (able)
+			{
+				event.preventDefault();
+				letGo();
+				held = key.number;
+				api().press(held, true);
+			}
+		} });
+	}
+
+	function keyboardOf(one)
+	{
+		const k = state.keyboard;
+		const on = state.busy === "keys";
+		const names = k.rows.flat().filter((key) => key.name);
+		const left = k.all - k.good.length;
+		return el("div", { class: "stack" }, [
+			el("div", {}, [el("h1", { text: one.name }), el("p", { class: "muted", text: one.about })]),
+			el("p", { id: "keys-say", role: "status", text: !on ? (one.lines.length ? k.good.length + " of " + k.all + " keys work." : "Press each key until it is green. There are two SHIFT keys that look the same to the computer, so press both. BREAK is best last.")
+				: !k.ready ? "Starting… Don’t press a key yet." : left ? left + " of " + k.all + " to go. " + (state.real ? "Press the keys of the machine, one at a time." : "Click the keys below, one at a time.") : "Every key works." }),
+			el("div", { class: "keys", role: "img", "aria-label": k.good.length + " of " + k.all + " keys work, of " + names.length }, k.rows.map((row) => el("div", { class: "keyrow" }, row.map((key) => keyOf(key, k, on && k.ready && !state.real))))),
+			el("div", { class: "row" }, [
+				!on && el("button", { type: "button", class: "btn primary", id: "btn-keys", disabled: !resting() || state.left, text: one.lines.length ? "Start again" : "Start", onclick: () => warnedFirst(() => ask("start", "keys")) }),
+				on && el("button", { type: "button", class: "btn primary", id: "btn-keys-done", disabled: state.stopping || !k.ready, text: left ? "I’ve pressed them all" : "Finish", title: "Keys that weren’t seen don’t work", onclick: () => ask("finish_keys") })]),
+			one.lines.length > 0 && el("div", { class: "card" }, one.lines.map(lineOf))]);
+	}
+
+	document.addEventListener("pointerup", letGo);
+	document.addEventListener("pointercancel", letGo);
 
 	// ------------------------------------------------------------ probing
 
@@ -341,9 +398,9 @@ VM.app = (function ()
 		const v = state.verdict;
 		part("findings", [v, state.fault, state.shown, state.busy, state.mode, state.probe && state.probe.subject], function ()
 		{
-			if (!v || state.busy === "tests")
+			if (!v || state.busy === "tests" || state.busy === "keys")
 			{
-				return el("p", { class: "muted", text: state.busy === "tests" ? "What it means comes at the end." : state.mode === "automatic" ? "Choose your machine, then press Test it all." : "Choose a test, then press Do this test." });
+				return el("p", { class: "muted", text: state.busy ? "What it means comes at the end." : state.mode === "automatic" ? "Choose your machine, then press Test it all." : "Choose a test, then press Do this test." });
 			}
 			const [words, look] = VERDICTS[v.status] || VERDICTS[3];
 			const about = v.test ? state.tests.find((one) => one.key === v.test).name + " only" : state.name;

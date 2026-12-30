@@ -3,6 +3,6 @@
 	"version": "2.0.0",
 	"tasks": [
 		{ "label": "Vintage Diagnostic: open", "type": "shell", "command": "python3 app/main.py", "problemMatcher": [] },
-		{ "label": "Test", "type": "shell", "command": "python3 tools/selftest_probe.py && python3 tools/selftest_app.py && python3 tools/selftest_diagnose.py", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] }
+		{ "label": "Test", "type": "shell", "command": "python3 tools/selftest_probe.py && python3 tools/selftest_keyboard.py && python3 tools/selftest_app.py && python3 tools/selftest_diagnose.py", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] }
 	]
 }

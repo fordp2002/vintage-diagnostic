@@ -4,20 +4,21 @@
 """
 Find faults on a 6502 board with a One ROM in place of its ROM. diagnose/README.md explains it.
 
-  diagnose.py boards							the boards that there are files for
-  diagnose.py make BOARD FOLDER			make the test ROMs
-  diagnose.py record FOLDER				reset the board into each, and record it
-  diagnose.py record FOLDER --master	the same on a Master, where one One ROM serves the MegaROM
-												and another, with the RESET lead, records
-  diagnose.py tests FOLDER					the tests that these are
-  diagnose.py record FOLDER --test NAME	only this test, again if it was done before
-  diagnose.py check FOLDER					what the recordings show
-  diagnose.py probe FOLDER					after a fault: the points to probe with an oscilloscope
-  diagnose.py probe FOLDER --on NAME	the points for this chip, ROM or RAM, with or without a fault
-  diagnose.py probe FOLDER 2				run the loop for point 2, and make a picture of what to expect
-  diagnose.py probe FOLDER 2 --scope	read a Hantek scope over USB and compare
-  diagnose.py probe FOLDER 2 --kicad PCB	light up the point in KiCad, on this board's .kicad_pcb file
-  diagnose.py probe FOLDER done			on a Master, put the MOS back afterwards
+  diagnose.py boards                       the boards that there are files for
+  diagnose.py make BOARD FOLDER            make the test ROMs
+  diagnose.py record FOLDER                reset the board into each, and record it
+  diagnose.py record FOLDER --master       the same on a Master, where one One ROM serves the MegaROM
+                                           and another, with the RESET lead, records
+  diagnose.py tests FOLDER                 the tests that these are
+  diagnose.py record FOLDER --test NAME    only this test, again if it was done before
+  diagnose.py keys FOLDER                  an Acorn's keyboard: press each key and see it here. On a Master, with --master
+  diagnose.py check FOLDER                 what the recordings show
+  diagnose.py probe FOLDER                 after a fault: the points to probe with an oscilloscope
+  diagnose.py probe FOLDER --on NAME       the points for this chip, ROM or RAM, with or without a fault
+  diagnose.py probe FOLDER 2               run the loop for point 2, and make a picture of what to expect
+  diagnose.py probe FOLDER 2 --scope       read a Hantek scope over USB and compare
+  diagnose.py probe FOLDER 2 --kicad PCB   light up the point in KiCad, on this board's .kicad_pcb file
+  diagnose.py probe FOLDER done            on a Master, put the MOS back afterwards
 
 Exit status of check, and of probe --scope: 0 everything in the board's file passed, 1 a fault, 2 can't check,
 3 no fault, but something wasn't tested.
@@ -27,6 +28,7 @@ import argparse
 import glob
 import json
 import os
+import select
 import sys
 import time
 import zlib
@@ -35,6 +37,7 @@ TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[1:1] = [os.path.join(TOP, "diagnose"), os.path.join(TOP, "onerom")]
 
 import check  # noqa: E402
+import keyboard  # noqa: E402
 import kicad  # noqa: E402
 import live  # noqa: E402
 import probe  # noqa: E402
@@ -50,6 +53,9 @@ import onerom_trace  # noqa: E402
 import onerom_usb  # noqa: E402
 
 PLAN = "plan.json"
+KEYBOARD = "keyboard.bin"
+LOST = 20						# looks in a row at a CPU that does something else
+START = 200						# looks until the keyboard's program must have begun
 
 
 class Problem(Exception):
@@ -137,18 +143,91 @@ def record(options) -> int:
 	is_master = is_a_master(board)
 	if is_master != options.master:
 		raise Problem("a Master needs --master" if is_master else "--master is for a Master only")
+	untouched = board.keyboard
 	if options.test:
 		only = tests.find(tests.all_tests(board, programs), options.test)
+		if only.key == tests.KEYS:
+			raise Problem("it needs somebody to press the keys: diagnose.py keys %s" % options.folder)
+		untouched = only.key == tests.UNTOUCHED
 		if not only.programs:
 			raise Problem("%s can't be done without knowing what is in the ROMs: use make with --image" % only.name)
 		programs = [program for program in programs if program.name in only.programs]
 	elif glob.glob(os.path.join(glob.escape(options.folder), "*.bin")):
 		raise Problem("%s has recordings in it. Make another folder" % options.folder)
 	if options.master:
-		return record_master(options.folder, board, programs)
+		return record_master(options.folder, board, programs, untouched)
 	recorder = own_recorder()
 	forget(options.folder, programs)
-	return record_all(options.folder, board, programs, recorder)
+	return record_some(options.folder, board, programs, recorder, untouched)
+
+
+def record_some(folder: str, board: Board, programs: list, recorder, untouched: bool) -> int:
+	"""And the keyboard, if the rest could be done."""
+	result = record_all(folder, board, programs, recorder)
+	if untouched and not result:
+		print("keyboard, which nobody should touch now")
+		record_keyboard(folder, board, recorder)
+	return result
+
+
+def record_keyboard(folder: str, board: Board, recorder):
+	"""A few short looks at a keyboard that nobody touches."""
+	plan = keyboard.Round(board)
+	recorder.reset(plan.program.rom, 256)
+	recorder.sleep(0.5)
+	write(os.path.join(folder, KEYBOARD), b"".join(recorder.now(plan.size)[0] for _ in range(5)))
+
+
+def keyboard_lines(folder: str, board: Board) -> list:
+	"""What those show."""
+	if not board.keyboard:
+		return []
+	path = os.path.join(folder, KEYBOARD)
+	watch = keyboard.Watch(board)
+	if os.path.exists(path):
+		data = read(path)
+		for at in range(0, len(data), watch.plan.size):
+			watch.feed(data[at:at + watch.plan.size])
+		return watch.untouched()
+	return [Line(NOT_TESTED, "Keyboard, untouched", ["It wasn't recorded"])]
+
+
+def keys(options) -> int:
+	"""Say each key as it is pressed, until Return is pressed on the PC."""
+	board, _ = load(options.folder)
+	if not board.keyboard:
+		raise Problem("the file of this board says nothing of a keyboard")
+	if is_a_master(board) != options.master:
+		raise Problem("a Master needs --master" if is_a_master(board) else "--master is for a Master only")
+	master = Master(board) if options.master else None
+	recorder = master.recorder if master else own_recorder()
+	back = True
+	try:
+		watch = keyboard.Watch(board)
+		recorder.reset(watch.plan.program.rom, 256)
+		print("Starting. Don't press a key yet.", flush=True)
+		for _ in range(START):
+			watch.feed(recorder.now(watch.plan.size)[0])
+			if watch.rounds:
+				break
+		else:
+			raise Problem("the CPU doesn't run the program. Do the other tests first")
+		print("Press each key of the computer once, by itself, BREAK last. Then press Return here on the PC.", flush=True)
+		told = set()
+		while not select.select([sys.stdin], [], [], 0)[0]:
+			watch.feed(recorder.now(watch.plan.size)[0])
+			if watch.lost > LOST:
+				raise Problem("the CPU doesn't run the program. Do the other tests first")
+			for number in sorted(watch.good() - told):
+				told.add(number)
+				print("  %-12s %d to go" % (watch.names[number], len(watch.names) - len(told)), flush=True)
+		sys.stdin.readline()
+	finally:
+		if master:
+			back = master.put_back()
+	lines = watch.result(True)
+	check.report(board, lines)
+	return check.status(lines) if back else 2
 
 
 def own_recorder() -> live.Recorder:
@@ -212,12 +291,12 @@ class Master:
 		return False
 
 
-def record_master(folder: str, board: Board, programs: list) -> int:
+def record_master(folder: str, board: Board, programs: list, untouched: bool) -> int:
 	master = Master(board)
 	ok = False
 	forget(folder, programs)
 	try:
-		result = record_all(folder, board, programs, master.recorder)
+		result = record_some(folder, board, programs, master.recorder, untouched)
 	finally:
 		ok = master.put_back()
 	return result if ok else 2
@@ -319,7 +398,7 @@ def results_of(folder: str) -> tuple:
 	if not recordings and not any(line.verdict == FAIL for line in lines):
 		raise Problem("there are no recordings in %s" % folder)
 	more, places = check.check(board, programs, recordings)
-	return board, lines + more, places
+	return board, lines + more + keyboard_lines(folder, board), places
 
 
 def look(options) -> int:
@@ -463,6 +542,10 @@ def main() -> int:
 	one = commands.add_parser("tests", help="the tests of the board that the folder is for")
 	one.add_argument("folder")
 	one.set_defaults(do=show_tests)
+	one = commands.add_parser("keys", help="press each key of an Acorn's keyboard, and see which work")
+	one.add_argument("folder")
+	one.add_argument("--master", action="store_true", help="on a Master, with a One ROM as its MegaROM and another that records")
+	one.set_defaults(do=keys)
 	one = commands.add_parser("check", help="say what the recordings show")
 	one.add_argument("folder")
 	one.set_defaults(do=look)

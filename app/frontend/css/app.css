@@ -334,3 +334,82 @@ p
 		max-height: 180px;
 	}
 }
+
+/* ------------------------------------------------------------ the keyboard */
+
+.keys
+{
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-width: 980px;
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--panel);
+	touch-action: none;
+}
+
+.keyrow
+{
+	display: flex;
+	gap: 4px;
+}
+
+.key
+{
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	height: 38px;
+	overflow: hidden;
+	border: 1px solid var(--line-strong);
+	border-radius: 5px;
+	background: var(--raised);
+	color: var(--text-2);
+	font-size: 10px;
+	line-height: 1.1;
+	text-align: center;
+	user-select: none;
+}
+
+.key.long
+{
+	font-size: 8px;
+}
+
+.key.able
+{
+	cursor: pointer;
+}
+
+.key.good
+{
+	border-color: var(--green);
+	background: color-mix(in srgb, var(--green) 28%, var(--raised));
+	color: var(--text);
+}
+
+.key.half,
+.key.tied
+{
+	border-color: var(--amber);
+	border-style: dashed;
+	color: var(--text);
+}
+
+.key.down
+{
+	border-color: var(--amber);
+	background: var(--amber);
+	color: var(--amber-ink);
+}
+
+.key.dead
+{
+	border-color: var(--red);
+	background: color-mix(in srgb, var(--red) 25%, var(--raised));
+	color: var(--text);
+	text-decoration: line-through;
+}

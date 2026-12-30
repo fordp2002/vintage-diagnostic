@@ -54,6 +54,8 @@
 		{"name": "ROM 14", "at": "8000", "size": "4000", "image_offset": "18000", "if": ["FE30&8F=0E"], "select": ["FE30=0E"], "chip": "IC24"},
 		{"name": "ROM 15", "at": "8000", "size": "4000", "image_offset": "1C000", "if": ["FE30&8F=0F"], "select": ["FE30=0F"], "chip": "IC24"}
 	],
+	"keyboard": {"layout": "master", "chip": "IC8", "parts": ["IC8"], "shares": " and the clock with the CMOS RAM", "port": "FE4F", "flags": "FE4D", "links": ["02", "03", "04", "05", "06", "07", "08", "09"],
+		"setup": ["FE40=0B", "FE42=CF", "FE40=08", "FE43=7F"], "by_hand": ["FE40=03"], "by_itself": ["FE40=0B"]},
 	"irq": "IC8, IC6, the ACIA, the Tube, or a cartridge or card. Unplug those first",
-	"not_tested": ["the keyboard, video, sound, clock and CMOS RAM", "the serial, analogue, printer and user ports", "the Tube and cartridges", "reading a disc"]
+	"not_tested": ["each key, unless you do that test, and the video, sound, clock and CMOS RAM", "the serial, analogue, printer and user ports", "the Tube and cartridges", "reading a disc"]
 }

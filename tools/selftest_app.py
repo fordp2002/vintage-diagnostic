@@ -24,6 +24,7 @@ os.environ.setdefault("QT_API", "pyqt6")
 
 import session  # noqa: E402
 import diagnose  # noqa: E402
+import keyboard  # noqa: E402
 import onerom_usb  # noqa: E402
 import practice  # noqa: E402
 import prove  # noqa: E402
@@ -83,6 +84,44 @@ class PretendMaster:
 
 	def close(self):
 		OPENED.append("closed")
+
+
+def every_key(one):
+	"""A made-up Model B's keyboard: untouched, then each key, then with a fault."""
+	def press_all():
+		while one.busy and not one.state()["keyboard"]["ready"]:
+			time.sleep(0.01)
+		for number, copies in list(one.watch.copies.items()):
+			for _ in range(copies):
+				one.press(number, True)
+				one.press(number, False)
+				end = time.monotonic() + 5
+				while one.busy and one.pretend and one.pretend.pressed and time.monotonic() < end:
+					time.sleep(0.005)
+				time.sleep(0.6 if number < 0 else 0.03)
+	one.change("machine", "bbc-b")
+	one.change("source", "practice")
+	one.start("keyboard")
+	expect("the keyboard that nobody touches", statuses(wait(one))["keyboard"] == "pass")
+	one.start("keys")
+	press_all()
+	expect("a key goes green once it was seen", set(one.state()["keyboard"]["good"]) == set(one.watch.names), one.state()["keyboard"])
+	one.finish_keys()
+	state = wait(one)
+	expect("every key works", statuses(state)["keys"] == "pass" and state["verdict"]["status"] == 0, state["message"])
+	expect("the report has the keys", "PASS        Keys" in one.report())
+	one.start("keys")
+	time.sleep(0.2)
+	one.stop()
+	expect("Stop doesn't call a key dead", statuses(wait(one))["keys"] == "untested")
+	faults, keyboard.faults = keyboard.faults, lambda board: [keyboard.Fault("Q is dead", dead=(0x10,))]
+	one.change("source", "practice-fault")
+	one.start("keys")
+	press_all()
+	one.finish_keys()
+	state = wait(one)
+	keyboard.faults = faults
+	expect("a dead key is found", statuses(state)["keys"] == "wrong" and "Dead: Q." in one.report() and state["fault"] == "Q is dead", one.report())
 
 
 def behind(folder: str):
@@ -157,6 +196,8 @@ def behind(folder: str):
 	again = session.Session(folder)
 	expect("the settings are kept", (again.settings["machine"], again.settings["source"]) == ("simple6502", "practice"))
 
+	every_key(one)
+
 	# A Master must get its MOS back whatever happens, and it is kept until then
 	one.change("machine", "master128")
 	one.change("source", "real")
@@ -172,7 +213,7 @@ def behind(folder: str):
 	expect("the MOS that was kept is the one that was used", OPENED[0] is not None and OPENED[0].startswith(b"Acorn"))
 	expect("a Master's other ROMs are read from its One ROM", all(item.image for item in one.board.items if item.kind == "rom"))
 	kinds = {item.name: item.kind for item in one.board.items}
-	expect("the long RAM test doesn't claim to test the ROMs", {kinds[name] for name in one.tests[-1].items} == {"ram", "register"})
+	expect("the long RAM test doesn't claim to test the ROMs", {kinds[name] for test in one.tests if test.key == "march" for name in test.items} == {"ram", "register"})
 	keep_off()
 	one.start("start")
 	state = wait(one)
@@ -261,6 +302,37 @@ def window(folder: str, pictures: str):
 		expect("a click shows its result in a quarter of a second (%.0f ms)" % ((time.monotonic() - started) * 1000), time.monotonic() - started < 0.25)
 		click("#btn-stop")
 		until("!VM.app.state().looping", "the loop has stopped")
+		pick("Machine", "bbc-b")
+		until("VM.app.state().machine === 'bbc-b'", "a Model B")
+		faults, keyboard.faults = keyboard.faults, lambda board: [keyboard.Fault("Column 3 is dead", dead=(0x13, 0x23, 0x33, 0x43, 0x53, 0x63, 0x73))]
+		click(".test[data-key=keys]")
+		click("#btn-keys")
+		until("VM.app.state().keyboard.ready && document.querySelector('.key.able')", "the keyboard")
+		for number in [0x10, 0x21, 0x22, 0x33, 0x23, 0x44, 0x41, 0x51, 0x00]:
+			shown.evaluate_js("document.querySelector('.key[data-number=\"%d\"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))" % number)
+			if number != 0x33 and number != 0x23:
+				until("document.querySelector('.key.down[data-number=\"%d\"]')" % number, "a key lights up")
+			if number == 0x51:
+				picture("7-keys")
+			shown.evaluate_js("document.dispatchEvent(new PointerEvent('pointerup'))")
+			until("!document.querySelector('.key.down')", "and is let go")
+		until("document.querySelectorAll('.key.good').length === 6 && document.querySelectorAll('.key.half').length === 2", "six work, and one SHIFT of the two")
+		known = [number for number in keyboard.names(diagnose.Board("bbc-b")) if number not in (0x10, 0x21, 0x22, 0x44, 0x41, 0x51)]
+		for number in known + [0]:
+			api.press(number, True)
+			time.sleep(0.06)
+			api.press(number, False)
+			time.sleep(0.6 if number < 0 else 0.06)
+		click("#btn-keys-done")
+		until("VM.app.state().verdict && !VM.app.state().busy && document.querySelectorAll('.key.dead').length > 0", "the dead keys")
+		picture("8-dead-keys")
+		expect("a dead column is named", "column 3 " in api._session.report(), api._session.report())
+		keyboard.faults = faults
+		pick("Machine", "master128")
+		until("VM.app.state().machine === 'master128'", "a Master")
+		click(".test[data-key=keys]")
+		until("document.querySelector('.key[data-number=\"58\"]')", "its keypad")
+		picture("9-master-keys")
 		expect("the whole way through the window", True)
 
 	def work():

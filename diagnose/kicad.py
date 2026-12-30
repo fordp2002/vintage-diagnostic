@@ -153,6 +153,10 @@ def for_items(board, names) -> tuple:
 	return [part_of(board, chip) for chip in dict.fromkeys(chip for item in items for chip in item.chips_of(0xFF))], []
 
 
+def for_keyboard(board) -> tuple:
+	return [part_of(board, chip) for chip in board.keyboard["parts"]], []
+
+
 def for_step(board, step) -> tuple:
 	"""The same for a point to probe."""
 	import probe

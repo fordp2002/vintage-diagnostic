@@ -10,6 +10,7 @@ import glob
 import io
 import json
 import os
+import random
 import sys
 import threading
 import zlib
@@ -21,6 +22,7 @@ for place in ("onerom", "tools", "diagnose"):
 
 import check  # noqa: E402
 import diagnose  # noqa: E402
+import keyboard  # noqa: E402
 import kicad  # noqa: E402
 import live  # noqa: E402
 import onerom_usb  # noqa: E402
@@ -129,6 +131,10 @@ class Session:
 		self.done = {}					# test's key: its Lines
 		self.verdict = None			# (test's key or "" for all, Lines, Places)
 		self.fault = None				# the made-up board's
+		self.watch = None				# the keyboard.Watch of the last test of every key
+		self.finished = False		# was each key pressed, as the person says?
+		self.pretend = None			# the made-up keyboard, while it is tested
+		self.released = set()		# its keys that were let go
 		self.subject, self.steps, self.step = "", [], 0
 		self.seen = None				# (probe.Result, the picture, the screen)
 
@@ -215,13 +221,25 @@ class Session:
 				"image": os.path.basename(self._mine()["image"]), "roms": any(item.kind == "rom" for item in self.board.items),
 				"tests": [self._test(test) for test in self.tests],
 				"verdict": self._verdict(), "fault": self.fault.name if self.fault and self.verdict else "",
-				"probe": self._probe()}
+				"probe": self._probe(), "keyboard": self._keyboard()}
+
+	def _keyboard(self):
+		"""What to draw of the keyboard."""
+		if not self.board.keyboard:
+			return None
+		one = self.watch
+		return {
+			"rows": [[{"name": name, "number": number, "width": width} for name, number, width in row] for row in keyboard.rows(self.board)],
+			"down": sorted(one.down or ()) + ([keyboard.BREAK] if one.doing == "reset" else []) if one else [],
+			"good": sorted(one.good()) if one else [], "half": sorted(number for number, count in one.presses.items() if count and number not in one.good()) if one else [],
+			"tied": sorted(one.tied()) if one else [], "judged": self.finished and self.busy != "keys", "ready": bool(one and one.rounds),
+			"all": len(one.names if one else keyboard.names(self.board))}
 
 	def _test(self, test) -> dict:
 		able = bool(test.programs) or test.key == "roms" and self.is_master() and self.settings["source"] == REAL
 		names = self._items(test)
 		points = [name for name in names if any(item.name == name and item.kind != "timer" for item in [self.board.rom] + self.board.items)]
-		return {"key": test.key, "name": test.name, "about": test.about, "able": able, "status": self._status(test),
+		return {"key": test.key, "name": test.name, "about": test.about, "able": able, "person": test.person, "status": self._status(test),
 			"points": points if test.key != "march" else [], "lines": [self._line(line) for line in self.done.get(test.key, [])]}
 
 	def _items(self, test) -> tuple:
@@ -369,7 +387,8 @@ class Session:
 		with self.lock:
 			self._idle()
 			if key:
-				tests.find(self.tests, key)
+				if tests.find(self.tests, key).person:
+					return self.press_keys()
 			self.steps, self.seen, self.verdict = [], None, None
 			if not key:
 				self.done, self.results = {}, {}
@@ -385,10 +404,11 @@ class Session:
 	def _run(self, key: str) -> str:
 		recorder, finish = self._connect()
 		try:
-			some = [test for test in self.tests if not key or test.key == key]
+			some = [test for test in self.tests if (not key or test.key == key) and not test.person]
+			untouched = next((test for test in some if test.key == tests.UNTOUCHED), None)
 			wanted = {name for test in some for name in test.programs}
 			programs = [program for program in self.programs if program.name in wanted]
-			if not programs:
+			if not programs and not untouched:
 				raise diagnose.Problem("What is in the other ROMs isn't known, so they can't be tested")
 			folder = self._make_folder(programs)
 			said, names = [], [program.name for program in programs]
@@ -411,7 +431,19 @@ class Session:
 				if program.name == mine.programs[-1] and self._good_start(key):
 					self._judge(folder, mine)
 
-			diagnose.record_all(folder, self.board, programs, recorder, say, done)
+			stopped = diagnose.record_all(folder, self.board, programs, recorder, say, done)
+			if untouched and not stopped:
+				with self.lock:
+					self.current = untouched.key
+					self._look(kicad.for_keyboard(self.board))
+				self._step("Don’t touch the keyboard")
+				diagnose.record_keyboard(folder, self.board, recorder)
+				lines = diagnose.keyboard_lines(folder, self.board)
+				with self.lock:
+					self.done[untouched.key] = lines
+					if key:
+						self.verdict = (key, lines, [])
+					self._changed()
 		finally:
 			self._step("Putting the machine back as it was" if self.is_master() and self.settings["source"] == REAL else "")
 			finish()
@@ -419,6 +451,77 @@ class Session:
 		if not key:
 			self._finish(folder)
 		return said[0] if said else ""
+
+	# -- each key of the keyboard --------------------------------------------
+
+	def press_keys(self) -> dict:
+		"""Watch the keyboard until finish_keys(), or until Stop."""
+		with self.lock:
+			self._idle()
+			if not self.board.keyboard:
+				raise diagnose.Problem("The file of this board says nothing of a keyboard")
+			self.steps, self.seen, self.verdict, self.finished = [], None, None, False
+			self.done.pop(tests.KEYS, None)
+			self.watch = keyboard.Watch(self.board)
+			self._look(kicad.for_keyboard(self.board))
+			self._begin("keys", self._watch_keys)
+			return self.state()
+
+	def finish_keys(self) -> dict:
+		"""Every key was pressed, so those that weren't seen don't work."""
+		with self.lock:
+			if self.busy == "keys":
+				self.finished = True
+				self.stopping.set()
+				self._changed()
+			return self.state()
+
+	def press(self, number: int, down: bool):
+		"""On the made-up keyboard."""
+		with self.lock:
+			if self.pretend:
+				if down:
+					self.pretend.pressed.add(int(number))
+				else:
+					self.released.add(int(number))			# after it was looked at, however quick the click
+
+	def _watch_keys(self):
+		watch, fault = self.watch, None
+		if self.settings["source"] == PRACTICE_FAULT:
+			fault = random.choice(keyboard.faults(self.board))
+		recorder, finish = self._connect()
+		try:
+			if watch.board is not self.board:			# a Master's ROMs were read, and the board made again
+				watch = self.watch = keyboard.Watch(self.board)
+			if self.settings["source"] != REAL:
+				self.pretend = recorder.link.keys
+				self.pretend.fault = fault or keyboard.Fault("")
+			recorder.reset(watch.plan.program.rom, 256)
+			while not self.stopping.is_set():
+				with self.lock:
+					gone = set(self.released)
+				before = watch.rounds
+				if watch.feed(recorder.now(watch.plan.size)[0]) or not before and watch.rounds:
+					self._changed()
+				if self.pretend:
+					with self.lock:
+						self.pretend.pressed -= gone
+						self.released -= gone
+				if watch.lost > diagnose.LOST:
+					raise diagnose.Problem("The CPU doesn’t run the program. Do the other tests first")
+				if self.pretend:
+					self.stopping.wait(0.02)
+		except Stopped:
+			pass
+		finally:
+			self.pretend = None
+			self._step("Putting the machine back as it was" if self.is_master() and self.settings["source"] == REAL else "")
+			finish()
+		with self.lock:
+			lines = watch.result(self.finished)
+			self.watch, self.fault = watch, fault
+			self.done[tests.KEYS], self.verdict = lines, (tests.KEYS, lines, [])
+		return ""
 
 	def _good_start(self, key: str) -> bool:
 		"""If the ROM reads wrong, what the next recording says of the chips means nothing."""
@@ -461,7 +564,7 @@ class Session:
 		results = {**self.results, **check.follow_all(self.board, left, recordings, self.workers)}
 		more, places = check.judge(self.board, self.programs, results)
 		with self.lock:
-			self.verdict = ("", lines + more, places)
+			self.verdict = ("", lines + more + diagnose.keyboard_lines(folder, self.board), places)
 			steps = probe.plan(self.board, lines + more, places)
 			if steps:
 				self.subject, self.steps, self.step = "", steps, 0
@@ -617,7 +720,8 @@ class Session:
 		"""Light up a test, by its key, or a place where the fault may be, by its tag, or the point that is chosen."""
 		with self.lock:
 			if what == "test":
-				self._look(kicad.for_items(self.board, self._items(tests.find(self.tests, which))))
+				one = tests.find(self.tests, which)
+				self._look(kicad.for_keyboard(self.board) if one.key in (tests.UNTOUCHED, tests.KEYS) else kicad.for_items(self.board, self._items(one)))
 			elif what == "place":
 				self._look(kicad.for_place(self.board, which))
 			else:

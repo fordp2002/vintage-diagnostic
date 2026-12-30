@@ -6,6 +6,8 @@ Finds faults on 6502 computers that don't start, and helps to bring up new board
 
 A [One ROM](https://github.com/piersfinlayson/one-rom) takes the place of the computer's ROM. It runs test programs on the computer's own CPU and records what is on its data bus. Your PC then says what is right, what is wrong, and where the fault may be. **The computer needs no working RAM, screen or keyboard.**
 
+On a BBC Micro or Master it can also test each key of the keyboard, and shows the keys on your PC. So the computer's own screen and sound needn't work.
+
 It is careful about blame. Wrong bytes from a chip don't show that the chip is bad, so it lists every place that isn't ruled out. Then it shows you where to put an oscilloscope's probe, and what you should see.
 
 | Machine | Tried |

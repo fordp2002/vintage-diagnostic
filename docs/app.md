@@ -33,6 +33,23 @@ The tests run in order, and the list on the left shows how each went. The right 
 
 A single test rules out less than all of them together. So for a fault that you can't place, use Automatic.
 
+## Test the keyboard
+
+For a BBC Micro or Master. The machine's own screen and sound needn't work: you see the keys on the PC.
+
+**Keyboard, untouched** is one of the tests in Automatic. Nobody should touch the keyboard then. It finds keys that are stuck down, and a keyboard that doesn't answer.
+
+**Keyboard, every key** needs you, so it is in Manual only:
+
+1. Choose it, and press **Start**.
+2. Wait until it says so, then press each key of the machine once, by itself. A key that works turns green.
+3. Press both SHIFT keys, as the computer can't tell one from the other. Press BREAK last.
+4. If some don't turn green, try them again. Then press **I've pressed them all**.
+
+The keys that weren't seen are now red, and the report says what they have in common, such as one line on the keyboard's board. **A key that you forgot is called dead too.** If you aren't sure, press **Stop**: then nothing is.
+
+It has been tried with made-up keyboards and in an emulator only, not yet on a real machine.
+
 ## Probe with an oscilloscope
 
 After a fault the points to probe are under the results. In Manual, choose what to look at.
