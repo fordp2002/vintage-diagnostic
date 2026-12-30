@@ -18,4 +18,5 @@ jobs:
       - run: python tools/selftest_probe.py
       - run: python tools/selftest_keyboard.py
       - run: python tools/selftest_joysticks.py
+      - run: python tools/selftest_board.py
       - run: python tools/selftest_app.py

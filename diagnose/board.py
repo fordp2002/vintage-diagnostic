@@ -193,6 +193,7 @@ class Board:
 		self.irq = data.get("irq", "any chip on it")
 		self.interrupts = data.get("interrupts", True)
 		self.parts = data.get("parts", {})		# chip: its reference on a KiCad board, if that isn't its name
+		self.pcb = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(path)), data["pcb"])) if data.get("pcb") else ""
 		self.keyboard = keyboard(data["keyboard"], os.path.dirname(path)) if "keyboard" in data else None
 		self.joysticks = joysticks(data["joysticks"], os.path.dirname(path)) if "joysticks" in data else None
 		self.served = data.get("served", "socket")		# "megarom": by another One ROM than the one that records

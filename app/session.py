@@ -219,7 +219,7 @@ class Session:
 				"looping": bool(self.looping), "message": self.message, "progress": self.progress,
 				"left": real and self.is_master() and not self.busy and not self.looping and os.path.exists(self._kept()),
 				"ram": [{"name": item.name, "fitted": item.name not in self._mine()["without"]} for item in self.board.items + self.board.without if item.kind == "ram"],
-				"pcb": os.path.basename(self._mine().get("pcb", "")), "viewing": self.viewing, "shown": bool(self.view), "missing": self.missing,
+				"pcb": os.path.basename(self._pcb()), "viewing": self.viewing, "shown": bool(self.view), "missing": self.missing,
 				"image": os.path.basename(self._mine()["image"]), "roms": any(item.kind == "rom" for item in self.board.items),
 				"tests": [self._test(test) for test in self.tests],
 				"verdict": self._verdict(), "fault": self.fault.name if self.fault and self.verdict else "",
@@ -688,6 +688,10 @@ class Session:
 
 	# -- the board in KiCad -------------------------------------------------
 
+	def _pcb(self) -> str:
+		"""The KiCad file that the user chose, or else the one that comes with the machine"""
+		return self._mine().get("pcb") or self.board.pcb
+
 	def choose_pcb(self, path: str) -> dict:
 		with self.lock:
 			self._mine()["pcb"], self.view = path, None
@@ -698,7 +702,7 @@ class Session:
 	def show_board(self) -> dict:
 		"""Open the board in KiCad. From then on what is tested and probed is lit up there."""
 		with self.lock:
-			path = self._mine().get("pcb")
+			path = self._pcb()
 			if not path:
 				raise kicad.KiCadError("Choose the board's KiCad file first")
 			if self.viewing:

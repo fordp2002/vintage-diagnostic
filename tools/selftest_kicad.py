@@ -25,6 +25,7 @@ for place in ("app", "diagnose", "tools"):
 import kicad  # noqa: E402
 import probe  # noqa: E402
 import session  # noqa: E402
+import tests  # noqa: E402
 from board import Board  # noqa: E402
 
 FAILED = []
@@ -95,6 +96,32 @@ def highlighted(view) -> list:
 	return sorted(getattr(one, "number", None) or one.reference_field.text.value for one in view.board.get_selection())
 
 
+def own_board(folder: str, hidden, pictures: str):
+	"""A Master, with the board that comes with it"""
+	one = session.Session(os.path.join(folder, "home"))
+	one.change("machine", "master128")
+	one.look("test", next(test.key for test in one.tests if "Main RAM" in one._items(test)))
+	one.show_board()
+	view = kicad.View(one.board.pcb, os.path.join(folder, "home", "kicad"))
+
+	def seen(wanted: list, name: str):
+		end = time.monotonic() + 60
+		while (not view.board and not view.find() or highlighted(view) != wanted) and time.monotonic() < end:
+			time.sleep(0.2)
+		got = highlighted(view) if view.board else one.state()["message"]
+		expect("a Master's own board: " + name, got == wanted, got)
+		if pictures:
+			time.sleep(1)
+			hidden.picture(os.path.join(pictures, "kicad-master-%s.png" % name.replace(" ", "-")))
+	seen(["IC17", "IC23"], "main RAM")
+	one.look("place", "data")
+	seen(sorted(str(pin) for pin in probe.DATA_PINS), "the data lines")
+	for name in ("keys", "sticks"):
+		hand = next((hand for hand in tests.hands(one.board) if hand.person == name), None)
+		one._look(kicad.for_hand(one.board, hand))
+		seen(sorted(kicad.for_hand(one.board, hand)[0]), "for " + name)
+
+
 def main() -> int:
 	board = Board("simple6502")
 	pictures = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -162,6 +189,12 @@ def main() -> int:
 		finally:
 			if hidden.desktop.poll() is None:
 				hidden.close()
+	with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+		hidden = Hidden(folder)
+		try:
+			own_board(folder, hidden, pictures)
+		finally:
+			hidden.close()
 	print("%d failed" % len(FAILED) if FAILED else "All passed")
 	return 1 if FAILED else 0
 

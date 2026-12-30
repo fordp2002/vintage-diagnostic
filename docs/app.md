@@ -81,7 +81,7 @@ After a fault the points to probe are under the results. In Manual, choose what 
 
 ## See it on the board, in KiCad
 
-If you have a KiCad file of the machine's board, press **Show in KiCad** and choose the `.kicad_pcb` file. KiCad's PCB editor opens beside the app, and lights up:
+Press **Show in KiCad**. For a Master, a board comes with the app. For another machine, choose its `.kicad_pcb` file if you have one. KiCad's PCB editor opens beside the app, and lights up:
 
 | When | What |
 | --- | --- |
@@ -98,9 +98,9 @@ If you have a KiCad file of the machine's board, press **Show in KiCad** and cho
 | --- | --- |
 | BBC Model B | [turmoni's issue 3 board](https://codeberg.org/turmoni/bbc_micro_kicad): `issue3/bbc_micro.kicad_pcb`. On another issue some parts are elsewhere |
 | Simple 65C02 board | [tebl's version of Ben Eater's computer](https://github.com/tebl/BE6502-Build-a-65c02-computer): `BE6502 SBC.kicad_pcb` |
-| Master 128 | We know of none. [Domesday86's Acorn-Master-AIV](https://github.com/Domesday86/Acorn-Master-AIV) has its schematics, but no board |
+| Master 128 | [The one that comes with it](../kicad/master128/README.md). It has the chips and most plugs in their places, but no tracks, resistors or capacitors |
 
-These are other people's work, so they aren't in this repository. turmoni asks that nothing written by an AI is sent to that project.
+The first two are other people's work, so they aren't in this repository. turmoni asks that nothing written by an AI is sent to that project.
 
 ## Practise
 

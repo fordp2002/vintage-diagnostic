@@ -18,7 +18,7 @@ Find faults on a 6502 board with a One ROM in place of its ROM. diagnose/README.
   diagnose.py probe FOLDER --on NAME       the points for this chip, ROM or RAM, with or without a fault
   diagnose.py probe FOLDER 2               run the loop for point 2, and make a picture of what to expect
   diagnose.py probe FOLDER 2 --scope       read a Hantek scope over USB and compare
-  diagnose.py probe FOLDER 2 --kicad PCB   light up the point in KiCad, on this board's .kicad_pcb file
+  diagnose.py probe FOLDER 2 --kicad [PCB] light up the point in KiCad, on this board's .kicad_pcb file
   diagnose.py probe FOLDER done            on a Master, put the MOS back afterwards
 
 Exit status of check, and of probe --scope: 0 everything in the board's file passed, 1 a fault, 2 can't check,
@@ -55,6 +55,7 @@ import onerom_usb  # noqa: E402
 PLAN = "plan.json"
 LOST = 20						# looks in a row at a CPU that does something else
 START = 200						# looks until a test that goes round must have begun
+OWN = "the board's own"			# --kicad without a file
 
 
 class Problem(Exception):
@@ -453,7 +454,10 @@ def probing(options) -> int:
 	number = int(options.step)
 	step = steps[number - 1]
 	if options.kicad:
-		view = kicad.View(os.path.abspath(options.kicad), os.path.join(place, "kicad"))
+		pcb = board.pcb if options.kicad == OWN else os.path.abspath(options.kicad)
+		if not pcb:
+			raise Problem("no KiCad board comes with this machine. Give its file after --kicad")
+		view = kicad.View(pcb, os.path.join(place, "kicad"))
 		view.open()
 		missing = view.show(*kicad.for_step(board, step))
 		print("Not on that board: %s" % ", ".join(missing) if missing else "%s is lit up in KiCad: %s" % (step.title, step.where))
@@ -558,7 +562,7 @@ def main() -> int:
 	one.add_argument("step", nargs="?", default="", help="the number of a point, or done")
 	one.add_argument("--on", default="", metavar="NAME", help="the points for this chip, ROM or RAM, with or without a fault")
 	one.add_argument("--scope", action="store_true", help="read a Hantek DSO5000-series scope over USB and compare")
-	one.add_argument("--kicad", default="", metavar="PCB", help="only show the point in KiCad, on this .kicad_pcb file")
+	one.add_argument("--kicad", default="", nargs="?", const=OWN, metavar="PCB", help="only show the point in KiCad, on this .kicad_pcb file, or on the one that comes with the machine")
 	one.set_defaults(do=probing)
 	options = parser.parse_args()
 	try:

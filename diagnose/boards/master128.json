@@ -3,6 +3,8 @@
 	"name": "BBC Master 128",
 	"cpu": "65C02",
 	"cpu_chip": "IC14",
+	"pcb": "../../kicad/master128/Acorn Master 128.kicad_pcb",
+	"parts": {"the 1MHzE clock at IC6 pin 25, or IC6": "IC6"},
 	"clock_mhz": 2,
 	"served": "megarom",
 	"rom": {"name": "MegaROM", "at": "C000", "size": "4000", "code_at": "E000", "chip": "IC24", "lines": "RD%d from the MegaROM, IC24, to the memory controller, IC20"},

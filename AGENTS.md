@@ -17,14 +17,16 @@ Vintage Diagnostic finds faults on 6502 boards with a One ROM. It acts on real 4
 - `app/`: the window. `tools/diagnose.py`: the same on the command line. What one can do, the other must be able to do.
 - `diagnose/`: the tests, the boards' files, and what the results mean. `diagnose/README.md` explains them.
 - `onerom/`: copied unchanged from [acorn-one-rom](https://github.com/fordp2002/acorn-one-rom). Change them there, then run `onerom/update.py`.
+- `kicad/`: KiCad boards that come with machines.
 - `docs/`: for users, in few words. How things work belongs in the READMEs.
 
 ## Changing it
 
-- These need no hardware: `tools/selftest_diagnose.py`, `tools/selftest_probe.py`, `tools/selftest_keyboard.py`, `tools/selftest_joysticks.py`, `tools/selftest_app.py`. With node and a checkout of [jsbeeb](https://github.com/mattgodbolt/jsbeeb) beside this repository, `selftest_keyboard.py` and `selftest_joysticks.py` also run the real code there. After a change to a `.6502` or to `diagnose/loop.py`, do that.
+- These need no hardware: `tools/selftest_diagnose.py`, `tools/selftest_probe.py`, `tools/selftest_keyboard.py`, `tools/selftest_joysticks.py`, `tools/selftest_board.py`, `tools/selftest_app.py`. With node and a checkout of [jsbeeb](https://github.com/mattgodbolt/jsbeeb) beside this repository, `selftest_keyboard.py` and `selftest_joysticks.py` also run the real code there. After a change to a `.6502` or to `diagnose/loop.py`, do that.
 - After a change to `app/`, also run `app/.venv/bin/python tools/selftest_app.py FOLDER`, and look at the pictures it makes. After a change to `diagnose/kicad.py`, run `app/.venv/bin/python tools/selftest_kicad.py`.
 - After a change to `diagnose/`, also run `diagnose/prove.py`. It must miss no fault, fail no good board, and never blame only the wrong places. If it doesn't, find out why: don't take the fault out.
 - **No code for one machine.** What is special about a machine goes in its file in `diagnose/boards/`. If the file can't say it, teach the file format to say it, for any machine. How its hardware is read goes in assembler beside it, with the addresses. After a change to a `.6502`, run `tools/build_tests.py` and commit the `.json` that it makes too.
+- `kicad/master128/` is made from other people's work and is CC BY-SA 4.0, not GPL. Don't edit the `.kicad_pcb`: change `parts.json`, then run `tools/make_board.py`, as its README says.
 - **Never commit** ROMs, recordings of a machine (they contain parts of its ROMs), or One ROM serial numbers.
 - Don't send anything written by an AI to [turmoni's KiCad project](https://codeberg.org/turmoni/bbc_micro_kicad): its author has asked for that.
 - Say what was tested on a real machine, and what only in simulation.

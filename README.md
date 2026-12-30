@@ -10,7 +10,7 @@ This project is built on the work of others:
 - **[6502Decoder](https://github.com/hoglet67/6502Decoder)** by David Banks (hoglet67), with contributions from others: it showed that a 6502 can be followed from its data bus alone. This project grew out of [acorn-one-rom](https://github.com/fordp2002/acorn-one-rom), which began in a fork of it.
 - **[KiCad](https://www.kicad.org)**: its PCB editor shows where to probe, and which parts are being tested.
 - **[bbc_micro_kicad](https://codeberg.org/turmoni/bbc_micro_kicad)** by turmoni: the Model B's boards in KiCad. The names of the Model B's chips here are from its issue 3 board, and it is what KiCad shows.
-- **[Acorn-Master-AIV](https://github.com/Domesday86/Acorn-Master-AIV)** by Domesday86: the Master 128's schematics in KiCad. The names of the Master's chips were checked against them.
+- **[Acorn-Master-AIV](https://github.com/Domesday86/Acorn-Master-AIV)** by Simon Inns (Domesday86): the Master 128's schematics in KiCad. The [Master's board here](kicad/master128/README.md) has its wiring from them.
 
 This is a separate project, not part of any of them. Please report problems with it here, not to them.
 
@@ -58,4 +58,4 @@ For a real machine you need a One ROM with the trace plugin from [acorn-one-rom]
 
 ## Licence
 
-[GNU General Public License v3](LICENSE.txt).
+[GNU General Public License v3](LICENSE.txt), except for the Master's board in [kicad/master128](kicad/master128/README.md), which is [CC BY-SA 4.0](kicad/master128/LICENSE.txt) like the schematics that it was made from.

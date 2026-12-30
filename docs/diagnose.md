@@ -171,7 +171,7 @@ tools/diagnose.py probe test1 --on "Main RAM"
 tools/diagnose.py probe test1 1 --on "Main RAM"
 ```
 
-`--kicad BOARD.kicad_pcb` after the number shows that point in KiCad, and does nothing else: [see it on the board](app.md#see-it-on-the-board-in-kicad). It needs `kicad-python`, which the window's own Python has: `app/.venv/bin/python tools/diagnose.py ...`
+`--kicad BOARD.kicad_pcb` after the number shows that point in KiCad, and does nothing else. For a Master, `--kicad` alone is enough: [see it on the board](app.md#see-it-on-the-board-in-kicad). It needs `kicad-python`, which the window's own Python has: `app/.venv/bin/python tools/diagnose.py ...`
 
 **Take care:**
 
@@ -209,6 +209,7 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `if`, `select` | For what is there only sometimes: `"FE30&0F=04"` says when, and `"FE30=04"` is the store that makes it so |
 | `memory`, `offset` | For pieces of RAM that are in the same chips: a name for the chips, and where in them the piece begins |
 | `parts` | What a KiCad board calls the chips, if not by the names here: `{"the CPU": "U1"}` |
+| `pcb` | The KiCad board that comes with the machine, from this file's folder |
 | `type` | The chip's type, if it is a `6522`, `6845` or `1770`: `probe` then knows its pins |
 | `select_pin` | For another chip, the pin that is low when it is selected, for `probe`: `"pin 20, CE"` |
 | `stretched` | Addresses for which the CPU's clock is held high for longer, as on a Model B. For `probe` only |

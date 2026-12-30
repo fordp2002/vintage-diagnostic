@@ -11,7 +11,9 @@ The first works only with a PCB editor that was opened by itself, so this opens 
 """
 
 import glob
+import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -21,6 +23,7 @@ import time
 LINK = ("127.0.0.1", 4242)
 MARK = " (Vintage Diagnostic)"
 FIT = "common.Control.zoomFitObjects"
+SEEN = ["vias", "footprint_text", "footprints_front", "footprints_back", "footprint_values", "footprint_references", "tracks", "pads", "zones", "shapes"]
 
 
 class KiCadError(Exception):
@@ -52,6 +55,12 @@ class View:
 			raise KiCadError("KiCad wasn't found on this computer")
 		os.makedirs(os.path.dirname(self.copy), exist_ok=True)
 		shutil.copyfile(self.source, self.copy)
+		with open(self.source, encoding="utf-8", errors="replace") as file:
+			text = file.read()
+		if "(segment" not in text:
+			# KiCad would draw a line for each one that is missing, over everything
+			with open(os.path.splitext(self.copy)[0] + ".kicad_prl", "w", encoding="utf-8") as file:
+				json.dump({"board": {"visible_items": SEEN, "hidden_nets": sorted(set(re.findall(r'\(net (?:\d+ )?"([^"]+)"\)', text)))}, "meta": {"version": 5}}, file)
 		# KiCad would ask to save a file from an older version when it is closed
 		if shutil.which("kicad-cli"):
 			subprocess.run(["kicad-cli", "pcb", "upgrade", self.copy], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
