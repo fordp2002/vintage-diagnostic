@@ -61,6 +61,16 @@ Add `--master` on a Master, where it too loses everything in memory. When it say
 
 `record` also looks at the keyboard, but expects that nobody touches it. It finds stuck keys, and a keyboard that doesn't answer.
 
+### The joysticks
+
+```
+tools/diagnose.py sticks test1
+```
+
+Add `--master` on a Master. When it says so, press the button of each joystick that is plugged in, and move it right round its edge. Then press Return on the PC. One whose button was never seen counts as not plugged in, and nothing is said of it.
+
+`record` looks at the port too, and expects that nobody touches it.
+
 ## Options
 
 | Option | Meaning |
@@ -69,7 +79,7 @@ Add `--master` on a Master, where it too loses everything in memory. When it say
 | `make --without NAME` | RAM that isn't fitted, by its name in the board's file: `--without "Sideways RAM 6"`. Can be given more than once |
 | `record --master` | The board is a Master 128, with two One ROMs |
 | `record --test NAME` | Only this test, again if it was done before. `tools/diagnose.py tests test1` lists them |
-| `keys --master` | The same, for the keyboard |
+| `keys --master`, `sticks --master` | The same, for the keyboard and the joysticks |
 | `probe --on NAME` | The points for one chip, ROM or RAM, whether or not anything is wrong with it: `--on "Main RAM"` |
 
 ## What it tests, in this order
@@ -82,6 +92,7 @@ Add `--master` on a Master, where it too loses everything in memory. When it say
 6. **RAM, quickly:** all of it is filled and read, twice.
 7. **RAM, slowly:** March C- with more patterns, with at least 4 seconds between storing a byte and reading it.
 8. **The keyboard, untouched:** that no key looks pressed, and that it answers.
+9. **The joystick port, untouched:** that its converter finishes, for each channel, and that no button looks pressed.
 
 If RESET or the clock is wrong, `record` stops there, as nothing after it can be trusted. If the ROM is, it makes one more recording first: two programs rule out more causes than one.
 
@@ -204,6 +215,7 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `bus` | A name for data lines that several chips share. If all are wrong in the same way, that is suspected |
 | `keyboard` | [How its keyboard is tested](#a-test-for-its-keyboard) |
 | `served` | `megarom` if a second One ROM holds the test ROM, as on a Master. Not needed otherwise |
+| `joysticks` | [How its joysticks are tested](#a-test-for-its-joysticks) |
 | `not_tested` | What to list as never tested. Be honest here: the report relies on it |
 
 **Anything that you leave out isn't tested, and the report can't know.** Put it in `not_tested`.
@@ -236,6 +248,21 @@ The test is a small program in 6502 assembler that reads the whole keyboard agai
 | `links` | Numbers that look pressed, but are links on the keyboard's board |
 | `chip`, `parts`, `shares` | The chip that reads the keyboard, the parts to show in KiCad, and what else is on the same lines |
 
+### A test for its joysticks
+
+It is made in the same way. Copy `diagnose/boards/acorn/joysticks.6502`, or `tools/made_up/joysticks.6502` for joysticks that have only switches. The labels are those of the keyboard's test, but `reads` and `reads_end` in place of `keys` and `keys_end`.
+
+A round can have more than one part, for a converter that does one channel at a time. Each part starts with the five bytes that `round` has.
+
+| In `joysticks` | Meaning |
+| --- | --- |
+| `program`, `parts` | As for the keyboard |
+| `sticks` | Each has a `name`, `buttons`, and perhaps `axes`. For one with only switches, all of them are buttons |
+| `at` | Where a thing is read: `"0.2.4"` is part 0, read 2, bit 4. An axis has no bit |
+| In `buttons` | `name`, `at`, the level that is `down`, and what the `line` is called |
+| In `axes` | `name`, `at`, what a `low` and a `high` value mean, such as `left`, and what the `line` is called |
+| `converter` | Needed for axes. `status` is the read that has its status. The `bit` there has the level `done` when it has finished, and the bits `echo` give back what was stored. The rest is for the report |
+
 ## What has been tried
 
 | What | How |
@@ -247,6 +274,7 @@ The test is a small program in 6502 assembler that reads the whole keyboard agai
 | `record` without `--master` | With a made-up board only |
 | `probe` | With a made-up board and scope. Its clock check also with 160 captures of a real Master's clock from a Hantek MSO5102D, all right. The loops never on a real board |
 | `record --test`, `probe --on` | With made-up boards only |
-| A keyboard that isn't an Acorn's | A made-up one only, read as on a Commodore 64. Never on a real one |
+| The joysticks | With made-up joysticks, and the real code in the jsbeeb emulator, for a Model B and a Master: each channel and button was read right. Never on a real machine |
+| A keyboard that isn't an Acorn's, and joysticks with switches | A made-up one only, read as on a Commodore 64. Never on a real one |
 | The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. On a real Master 128, 30 December 2026, in the window: the keys worked, BREAK wasn't pressed. `record --test keyboard` passed there too, and the Master's settings were as before. That was before the test was put in assembler. It still puts the same bytes on the bus, but for the address in one JMP. `keys` never on a real machine |
 | `simple6502` and `bbc-b` | Never on a real one |

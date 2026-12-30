@@ -153,8 +153,9 @@ def for_items(board, names) -> tuple:
 	return [part_of(board, chip) for chip in dict.fromkeys(chip for item in items for chip in item.chips_of(0xFF))], []
 
 
-def for_keyboard(board) -> tuple:
-	return [part_of(board, chip) for chip in board.keyboard["parts"]], []
+def for_hand(board, hand) -> tuple:
+	"""The parts of the keyboard, or of whatever else a person uses."""
+	return [part_of(board, chip) for chip in getattr(board, hand.name)["parts"]], []
 
 
 def for_step(board, step) -> tuple:

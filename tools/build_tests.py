@@ -23,7 +23,7 @@ import tempfile
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOARDS = os.path.join(TOP, "diagnose", "boards")		# INCLUDE looks from here
 SHARED = ("common", "acorn")									# only included by others
-EXTRA = [os.path.join(TOP, "tools", "made_up", "keyboard.6502")]
+EXTRA = sorted(glob.glob(os.path.join(TOP, "tools", "made_up", "*.6502")))
 
 
 def sources(path: str) -> list:

@@ -12,8 +12,10 @@ The test programs use no RAM: no stack, no variables and no subroutines. They ne
 | `board.py`, `boards/` | What is on a board |
 | `programs.py` | Makes the test ROMs |
 | `march.py` | The long RAM test: what it should do, and what a recording shows |
+| `loop.py` | Runs a test in assembler that goes round for ever, and finds its reads in a recording. For the next two |
+| `joysticks.py` | Any joysticks: what a recording of their test shows, and made-up ones with faults |
 | `keyboard.py` | Any keyboard: what a recording of its test shows, and made-up keyboards with faults |
-| `boards/*/keyboard.6502` | The tests of keyboards, in assembler. `../tools/build_tests.py` makes the `.json` beside each |
+| `boards/*/keyboard.6502`, `boards/*/joysticks.6502` | Those tests, in assembler. `../tools/build_tests.py` makes the `.json` beside each |
 | `check.py` | Compares, and says what was right and what was wrong |
 | `where.py` | Works out where the fault may be |
 | `tests.py` | The programs as tests that people choose from |
@@ -25,7 +27,7 @@ The test programs use no RAM: no stack, no variables and no subroutines. They ne
 | `prove.py` | Looks for faults that would be missed, or blamed on the wrong part |
 | `../tools/diagnose.py` | The command |
 | `../app/` | [The window](../app/README.md) |
-| `../tools/selftest_diagnose.py`, `../tools/selftest_probe.py`, `../tools/selftest_keyboard.py` | Test all of it, with made-up boards |
+| `../tools/selftest_diagnose.py`, `../tools/selftest_probe.py`, `../tools/selftest_keyboard.py`, `../tools/selftest_joysticks.py` | Test all of it, with made-up boards |
 
 ## A pass has to be earned
 
@@ -71,6 +73,17 @@ The Acorns' test asks the keyboard for all 128 key numbers, one after the other,
 - **On a Master the same port goes to the clock chip,** which has the settings in it. The program holds that chip's enable low, so nothing can be stored there. In jsbeeb the settings were as before.
 
 `selftest_keyboard.py` puts each fault at each place where it can be: 237 on a Model B, 311 on a Master, and 174 on a made-up keyboard that is read as on a Commodore 64. Each was found and named. It also types badly, with keys that overlap, and no good key may be called dead for that.
+
+## The joysticks
+
+An Acorn's converter does one channel at a time. Acorn's manual for the Master says that this takes 5 ms, so the test waits for 7, and goes round all four in about 30 ms. A recording has a whole round in it, so the dot moves about six times each second.
+
+- **The number of the channel comes back with the status,** so a converter that isn't there, or that a second chip talks over, isn't taken for one that works. No channel stores what is on the bus if nothing answers.
+- **A value is used only if the converter says that it has finished.**
+- **An open input can read anything, and wander.** So only a joystick whose button was seen is judged.
+- **A joystick that moves shows its line only if both ends are reached,** and each bit of the result was seen as 0 and as 1. Two axes that always have the same value are joined.
+
+`selftest_joysticks.py` puts in 42 faults on each Acorn, and 20 on made-up joysticks with switches. Each was found and named, and the other joystick was never blamed.
 
 ## The oscilloscope
 

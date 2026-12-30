@@ -18,16 +18,13 @@ machine's file says what they mean:
   links		numbers that look like keys, but are links on the keyboard's board
 """
 
-from operator import itemgetter
 from typing import NamedTuple
 
 from board import BREAK, BoardError
-from check import FAIL, NOT_TESTED, PASS, Line, certain
-from cpu import READ, WRITE, Machine
-from programs import Code, filler
+from check import FAIL, NOT_TESTED, PASS, Line
+from loop import Loop, Pretender
 
 SOME = 3					# so many times before it counts, as a key may change in the middle of a round
-STILL = 200				# cycles of one byte: the CPU is held in reset
 
 
 # -- the keys --------------------------------------------------------------
@@ -44,60 +41,19 @@ def names(board) -> dict:
 
 # -- the program -----------------------------------------------------------
 
-def program(board):
-	"""The machine's own test, after what every test of this board does first."""
-	labels, code = board.keyboard["labels"], Code(board)
-	code.absolute(0x4C, labels["start"])								# JMP
-	if code.here() > labels["start"]:
-		raise BoardError("the keyboard's test must begin after &%04X" % code.here())
-	code.add(*[filler(address) for address in range(code.here(), labels["start"])])
-	code.code += board.keyboard["code"]
-	return code.finish("keyboard", ())._replace(end=labels["round"])
+class Round(Loop):
+	"""The test, and what its reads say of the keys."""
 
-
-class Round:
-	"""The cycles of one round on a working board, for each half of the slow clock it may start in."""
-
-	def __init__(self, board, made=None):
-		self.board, self.program = board, made or program(board)
-		spec, labels = board.keyboard, board.keyboard["labels"]
-		code = lambda first, last: self.program.rom[first - board.rom.at:last - board.rom.at]
-		self.sign = code(labels["round"], labels["round"] + 5)				# each round starts with this
-		self.pause = set(code(labels["pause"], labels["pause_end"]))			# what is on the bus after a reset
-		self.ways = []
-		for phase in (0, 1) if board.slow else (0,):
-			machine = Machine(board, self.program.rom, phase=phase)
-			for _ in machine.cycles():
-				if labels["pause"] <= machine.pc < labels["pause_end"]:
-					break									# everything is set up
-			machine.pc = self.program.end
-			for turn in range(2):
-				cycles = []
-				while machine.pc != self.program.end or not cycles:
-					cycles += machine._step()
-				if [cycle[:3] for cycle in cycles] not in [[cycle[:3] for cycle in way] for way in self.ways]:
-					self.ways.append(cycles)
-		self.length = max(len(way) for way in self.ways)
-		self.size = 2 * self.length + 100			# a recording of this many cycles has a whole round in it
-		# What must be on the bus, whatever is pressed: which cycles, and their bytes
-		self.sure, self.places = [], []
-		for way in self.ways:
-			which = [n for n, cycle in enumerate(way) if certain(cycle)]
-			self.sure.append((itemgetter(*which), tuple(way[n].data for n in which)))
-			reads = [n for n, cycle in enumerate(way) if cycle.kind == READ and cycle.item is not board.rom]
-			keys = [n for n in reads if labels["keys"] <= way[n].pc < labels["keys_end"]]
-			flag = [n for n in reads if way[n].pc == labels["flag"]] if spec["flag"] else []
-			if not keys or spec["flag"] and not flag:
-				raise BoardError("the keyboard's test reads nothing at its labels")
-			self.places.append((keys, flag[-1] if flag else None))
+	def __init__(self, board):
+		spec = board.keyboard
+		super().__init__(board, spec, "keyboard", ("keys", "keys_end"), bool(spec["flag"]))
+		if self.parts != 1:
+			raise BoardError("the keyboard's test must have one part")
 		# What each read must give back in the bits that echo
-		way, keys = self.ways[0], self.places[0][0]
-		self.reads, self.echo = len(keys), []
 		first, mask = spec["echo"]["bits"] if spec["echo"] else (0, 0)
 		self.echoed = mask << first
-		for n in keys:
-			stored = next((cycle.data for cycle in way[n::-1] if cycle.kind == WRITE and cycle.address == way[n].address), 0)
-			self.echo.append(stored & self.echoed)
+		self.echo = [value & self.echoed for value in self.stored(0)]
+		self.reads = len(self.echo)
 		self.numbers = range(self.reads * (8 if spec["each_bit"] else 1))
 		self.up = 0 if spec["answer"]["down"] else 0xFF
 		highest = max(number for row in rows(board) for _, number, _ in row if number is not None)
@@ -125,42 +81,6 @@ class Round:
 		"""Its "column" or "row"."""
 		shift, mask = self.board.keyboard["matrix"][which]
 		return number >> shift & mask
-
-
-class Shown(NamedTuple):
-	"""What one round shows."""
-	answers: bytes			# each read
-	flag: bool				# did it say that some key was down?
-
-
-def look(plan: Round, recording: bytes) -> tuple:
-	"""([Shown], what the CPU did: "runs", "reset" while it is held there, "starts" soon after, or "lost")"""
-	found, wrong = [], 0
-	at = recording.find(plan.sign)
-	while at >= 0:
-		whole = False
-		for cycles, places, (sure, wanted) in zip(plan.ways, plan.places, plan.sure):
-			one = recording[at:at + len(cycles)]
-			if len(one) == len(cycles):
-				whole = True
-				if sure(one) == wanted:
-					flag = plan.board.keyboard["flag"]
-					found.append(Shown(bytes(one[n] for n in places[0]), bool(flag and one[places[1]] >> flag["bit"] & 1)))
-					break
-		else:
-			wrong += whole
-		at = recording.find(plan.sign, at + 1)
-	if found:
-		return found, "runs"
-	run = longest = 1
-	for before, now in zip(recording, recording[1:]):
-		run = run + 1 if before == now else 1
-		longest = max(longest, run)
-	if longest >= STILL:
-		return [], "reset"
-	if sum(byte in plan.pause for byte in recording) > len(recording) // 3 and not wrong:
-		return [], "starts"
-	return [], "lost"
 
 
 # -- what it means ---------------------------------------------------------
@@ -192,7 +112,7 @@ class Watch:
 	def feed(self, recording: bytes) -> bool:
 		"""Is there anything new to show?"""
 		before = (self.down, self.doing, dict(self.presses), dict(self.company))
-		some, doing = look(self.plan, recording)
+		some, doing = self.plan.look(recording)
 		if BREAK in self.presses and doing in ("reset", "starts") and self.rounds and self.doing == "runs":
 			self.presses[BREAK] += 1
 		if doing == "lost":
@@ -204,15 +124,15 @@ class Watch:
 		if some:
 			self.doing = "runs"
 		for n, one in enumerate(some):
-			self._round(one, n and one.answers == some[n - 1].answers)
+			self._round(one, n and one.reads == some[n - 1].reads)
 		return before != (self.down, self.doing, self.presses, self.company)
 
-	def _round(self, one: Shown, steady: bool):
+	def _round(self, one, steady: bool):
 		self.rounds += 1
-		if one.answers != self.usual:
-			self.usual = one.answers
-			self.now_down = self.plan.down(one.answers)
-			for wanted, value in zip(self.plan.echo, one.answers):
+		if one.reads != self.usual:
+			self.usual = one.reads
+			self.now_down = self.plan.down(one.reads)
+			for wanted, value in zip(self.plan.echo, one.reads):
 				self.low[0] |= wanted & ~value & self.plan.echoed
 				self.low[1] |= value & ~wanted & self.plan.echoed
 		down = self.now_down
@@ -233,8 +153,9 @@ class Watch:
 		self.down = down
 		if steady and self.board.keyboard["flag"]:
 			scanned = any(self.plan.scanned(number) for number in down)
-			self.silent += scanned and not one.flag
-			self.pulses += not down and one.flag
+			flag = one.flag >> self.board.keyboard["flag"]["bit"] & 1
+			self.silent += scanned and not flag
+			self.pulses += not down and flag
 
 	# -- judged --------------------------------------------------------------
 
@@ -244,6 +165,11 @@ class Watch:
 
 	def good(self) -> set:
 		return {number for number, count in self.presses.items() if count >= self.copies[number]}
+
+	def works(self) -> dict:
+		"""name: was it seen to work?"""
+		good = self.good()
+		return {"%s (%02X)" % (name, number) if number >= 0 and list(self.names.values()).count(name) > 1 else name: number in good for number, name in self.names.items()}
 
 	def tied(self) -> set:
 		"""Came only at the same moment as some other."""
@@ -353,14 +279,16 @@ class Fault(NamedTuple):
 	says: tuple = ()			# words that the result must have
 
 
-class Pretend:
+class Pretend(Pretender):
 	"""A keyboard whose keys are pressed by a program."""
 
 	def __init__(self, board, fault: Fault = None):
+		super().__init__(Round(board))
 		self.board, self.fault = board, fault or Fault("")
-		self.plan = Round(board)
 		self.pressed = set()			# numbers
-		self.started = 0.0			# when BREAK was last let go
+
+	def held(self) -> bool:
+		return BREAK in self.pressed
 
 	def _down(self) -> set:
 		"""What the matrix makes of them. It has no diodes, so three corners of a square give the fourth."""
@@ -378,8 +306,7 @@ class Pretend:
 				return pressed
 			pressed |= corners
 
-	def answers(self) -> tuple:
-		"""(each read, and the flag)"""
+	def answers(self) -> list:
 		fault, plan, down = self.fault, self.plan, self._down()
 		found = bytearray((fault.port(wanted) if fault.port else wanted) | plan.up & ~plan.echoed for wanted in plan.echo)
 		for number in plan.numbers:
@@ -387,27 +314,8 @@ class Pretend:
 			key = asked in down if fault.answer is None else fault.answer
 			read, bit = plan.where(number)
 			found[read] = found[read] & ~(1 << bit) | (bool(key) ^ (plan.up & 1)) << bit
-		return bytes(found), any(plan.scanned(number) for number in down) and not fault.quiet
-
-	def window(self, now: float, size: int) -> bytes:
-		"""What is on the bus."""
-		if BREAK in self.pressed:
-			self.started = now
-			return bytes([0x6C]) * size
-		if now < self.started + 0.16:
-			return (bytes(sorted(self.plan.pause)) * size)[:size]
-		answers, flag = self.answers()
-		cycles, (numbers, at_flag) = self.plan.ways[0], self.plan.places[0]
-		bus, last = bytearray(), 0
-		for cycle in cycles:
-			last = cycle.data if cycle.data is not None else last
-			bus.append(last)
-		for n, value in zip(numbers, answers):
-			bus[n] = value
-		if at_flag is not None:
-			bus[at_flag] = flag << self.board.keyboard["flag"]["bit"]
-		begin = int(now * 1e6) % len(bus)
-		return (bytes(bus) * (size // len(bus) + 2))[begin:begin + size]
+		flag = any(plan.scanned(number) for number in down) and not fault.quiet
+		return [(bytes(found), 1 << self.board.keyboard["flag"]["bit"] if self.board.keyboard["flag"] and flag else 0)]
 
 
 def faults(board) -> list:

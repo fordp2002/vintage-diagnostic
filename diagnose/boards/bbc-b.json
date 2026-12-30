@@ -25,6 +25,17 @@
 		{"name": "Low RAM", "at": "0000", "size": "4000", "memory": "RAM", "offset": "0000", "bus": "RD0-RD7, from IC14", "chips": {"0": "IC61", "1": "IC62", "2": "IC63", "3": "IC64", "4": "IC65", "5": "IC66", "6": "IC67", "7": "IC68"}},
 		{"name": "High RAM", "at": "4000", "size": "4000", "memory": "RAM", "offset": "4000", "bus": "RD0-RD7, from IC14", "chips": {"0": "IC53", "1": "IC54", "2": "IC55", "3": "IC56", "4": "IC57", "5": "IC58", "6": "IC59", "7": "IC60"}}
 	],
+	"joysticks": {"program": "bbc-b/joysticks.json", "parts": ["IC73", "IC3", "J1"],
+		"converter": {"name": "The analogue converter IC73", "status": 0, "bit": 7, "done": 0, "echo": "0-2", "channel": "channel %d", "needs": "its 1 MHz clock, or the capacitor on it"},
+		"sticks": [
+			{"name": "Left joystick", "axes": [
+				{"name": "Left and right", "at": "0.1", "low": "right", "high": "left", "line": "channel 0 of the converter"},
+				{"name": "Up and down", "at": "1.1", "low": "down", "high": "up", "line": "channel 1 of the converter"}],
+				"buttons": [{"name": "Fire", "at": "0.2.4", "down": 0, "line": "PB4 of IC3"}]},
+			{"name": "Right joystick", "axes": [
+				{"name": "Left and right", "at": "2.1", "low": "right", "high": "left", "line": "channel 2 of the converter"},
+				{"name": "Up and down", "at": "3.1", "low": "down", "high": "up", "line": "channel 3 of the converter"}],
+				"buttons": [{"name": "Fire", "at": "0.2.5", "down": 0, "line": "PB5 of IC3"}]}]},
 	"keyboard": {"program": "bbc-b/keyboard.json", "keys": [
 			"+2.5 f0=20 f1=71 f2=72 f3=73 f4=14 f5=74 f6=75 f7=16 f8=76 f9=77 BREAK=RESET",
 			"+0.25 ESCAPE=70 1=30 2=31 3=11 4=12 5=13 6=34 7=24 8=15 9=26 0=27 -=17 ^=18 \\=78 ←=19 →=79",
@@ -36,5 +47,5 @@
 		"answer": {"bit": 7, "down": 1, "name": "PA7"}, "echo": {"bits": "0-6", "name": "PA%d"}, "matrix": {"from": "10", "column": "0-3", "row": "4-6"},
 		"flag": {"bit": 0, "name": "CA2", "without": "The MOS wouldn't notice any key but SHIFT and CTRL"}, "links": ["02", "03", "04", "05", "06", "07", "08", "09"]},
 	"irq": "IC3, IC69, IC4, the Tube, or the 1 MHz bus. Unplug what is on those two first",
-	"not_tested": ["the sideways ROMs", "the VIAs' timers", "each key, unless you do that test, and the video, sound, serial, analogue, printer and user ports", "the Tube and 1 MHz bus", "the disc controller"]
+	"not_tested": ["the sideways ROMs", "the VIAs' timers", "each key and the joysticks, unless you do those tests, and the video, sound, serial, printer and user ports", "the Tube and 1 MHz bus", "the disc controller"]
 }

@@ -17,7 +17,8 @@ VM.app = (function ()
 	let chosen = "";                 // the test that is looked at
 	let followed = "";               // the test that was running when last drawn
 	const warned = {};               // machines whose owner has been told what a test does to them
-	let held = null;                 // the key of the made-up keyboard that the mouse holds down
+	let held = null;                 // what lets go of the made-up key or button that the mouse holds down
+	let dragged = null;              // the made-up joystick that the mouse moves
 	const drawn = {};                // what each part was last drawn from
 
 	function api()
@@ -183,7 +184,7 @@ VM.app = (function ()
 		const manual = state.mode === "manual";
 		part("go", [state.busy, state.looping, state.stopping, manual, test().able, state.left], function ()
 		{
-			if (state.busy === "tests" || state.busy === "keys" || state.looping)
+			if (state.busy === "tests" || state.hands.includes(state.busy) || state.looping)
 			{
 				return el("button", { type: "button", class: "btn danger", id: "btn-stop", disabled: state.stopping, text: state.stopping ? "Stopping…" : state.looping ? "Stop the loop" : "Stop", onclick: () => ask("stop") });
 			}
@@ -270,11 +271,15 @@ VM.app = (function ()
 			state.left && el("div", {}, el("button", { type: "button", class: "btn primary", text: "Put it back", onclick: () => ask("put_back") }))]));
 		const one = test();
 		const manual = state.mode === "manual";
-		part("test", [one, manual, resting(), state.probe && state.probe.subject, one.key === "keys" && [state.keyboard, state.busy, state.stopping, state.real, state.left]], function ()
+		part("test", [one, manual, resting(), state.probe && state.probe.subject, state.hands.includes(one.key) && [state.keyboard, state.sticks, state.busy, state.stopping, state.real, state.left]], function ()
 		{
 			if (one.key === "keys")
 			{
 				return keyboardOf(one);
+			}
+			if (one.key === "sticks")
+			{
+				return sticksOf(one);
 			}
 			const lines = one.lines.length
 				? el("div", { class: "card" }, one.lines.map(lineOf))
@@ -295,7 +300,7 @@ VM.app = (function ()
 	{
 		if (held !== null)
 		{
-			api().press(held, false);
+			held();
 			held = null;
 		}
 	}
@@ -317,8 +322,8 @@ VM.app = (function ()
 			{
 				event.preventDefault();
 				letGo();
-				held = key.number;
-				api().press(held, true);
+				held = () => api().press(key.number, false);
+				api().press(key.number, true);
 			}
 		} });
 	}
@@ -338,12 +343,99 @@ VM.app = (function ()
 			el("div", { class: "keys", role: "img", "aria-label": k.good.length + " of " + k.all + " keys work, of " + names.length }, k.rows.map((row) => el("div", { class: "keyrow" }, row.map((key) => keyOf(key, k, on && k.ready && !state.real))))),
 			el("div", { class: "row" }, [
 				!on && el("button", { type: "button", class: "btn primary", id: "btn-keys", disabled: !resting() || state.left, text: one.lines.length ? "Start again" : "Start", onclick: () => warnedFirst(() => ask("start", "keys")) }),
-				on && el("button", { type: "button", class: "btn primary", id: "btn-keys-done", disabled: state.stopping || !k.ready, text: left ? "I’ve pressed them all" : "Finish", title: "Keys that weren’t seen don’t work", onclick: () => ask("finish_keys") })]),
+				on && el("button", { type: "button", class: "btn primary", id: "btn-keys-done", disabled: state.stopping || !k.ready, text: left ? "I’ve pressed them all" : "Finish", title: "Keys that weren’t seen don’t work", onclick: () => ask("finish_hand") })]),
 			one.lines.length > 0 && el("div", { class: "card" }, one.lines.map(lineOf))]);
 	}
 
-	document.addEventListener("pointerup", letGo);
-	document.addEventListener("pointercancel", letGo);
+	// ------------------------------------------------------------ the joysticks
+
+	// How far across, or down, a value is: 0 to 1
+	function share(axis, value)
+	{
+		const part = value / 255;
+		return axis.high === "left" || axis.high === "up" ? 1 - part : part;
+	}
+
+	function stickOf(stick, n, able)
+	{
+		const across = stick.axes.findIndex((axis) => axis.low === "left" || axis.high === "left");
+		const down = stick.axes.findIndex((axis) => axis.low === "up" || axis.high === "up");
+		const parts = [el("h3", { text: stick.name })];
+		if (across >= 0 && down >= 0)
+		{
+			const x = stick.axes[across];
+			const y = stick.axes[down];
+			const inside = [];
+			if (x.now !== null && y.now !== null)
+			{
+				const wide = [share(x, x.least), share(x, x.most)].sort((a, b) => a - b);
+				const high = [share(y, y.least), share(y, y.most)].sort((a, b) => a - b);
+				inside.push(
+					el("span", { class: "reached", style: "left:" + wide[0] * 100 + "%;width:" + (wide[1] - wide[0]) * 100 + "%;top:" + high[0] * 100 + "%;height:" + (high[1] - high[0]) * 100 + "%" }),
+					el("span", { class: "dot", style: "left:" + share(x, x.now) * 100 + "%;top:" + share(y, y.now) * 100 + "%" }));
+			}
+			parts.push(el("div", { class: "stick" + (able ? " able" : "") + (stick.done ? " good" : ""), "data-stick": n, role: "img", "aria-label": stick.axes.map((axis) => axis.name + " " + axis.now).join(", "), onpointerdown: function (event)
+			{
+				if (able)
+				{
+					event.preventDefault();
+					dragged = { n, across, down, x, y, box: event.currentTarget.getBoundingClientRect() };
+					drag(event);
+				}
+			} }, inside));
+			parts.push(el("p", { class: "muted small", text: stick.axes.map((axis) => axis.name + ": " + (axis.now === null ? "–" : axis.now)).join(". ") }));
+		}
+		parts.push(el("div", { class: "row" }, stick.buttons.map((button, which) => el("span", { class: "key firebtn " + (button.now ? "down" : button.done ? "good" : "") + (able ? " able" : ""), "data-fire": n + "." + which, text: button.name, onpointerdown: function (event)
+		{
+			if (able)
+			{
+				event.preventDefault();
+				letGo();
+				held = () => api().fire(n, which, false);
+				api().fire(n, which, true);
+			}
+		} }))));
+		return el("div", { class: "card stack" }, parts);
+	}
+
+	function drag(event)
+	{
+		if (dragged)
+		{
+			const { n, across, down, x, y, box } = dragged;
+			const part = (at, from, size) => Math.min(1, Math.max(0, (at - from) / size));
+			const left = part(event.clientX, box.left, box.width);
+			const top = part(event.clientY, box.top, box.height);
+			api().move(n, across, Math.round(255 * (x.high === "left" ? 1 - left : left)));
+			api().move(n, down, Math.round(255 * (y.high === "up" ? 1 - top : top)));
+		}
+	}
+
+	function sticksOf(one)
+	{
+		const s = state.sticks;
+		const on = state.busy === "sticks";
+		return el("div", { class: "stack" }, [
+			el("div", {}, [el("h1", { text: one.name }), el("p", { class: "muted", text: one.about })]),
+			el("p", { id: "sticks-say", role: "status", text: !on ? (one.lines.length ? "" : "Plug in the joysticks first, with the machine’s power off.")
+				: !s.ready ? "Starting…" : s.sticks.every((stick) => stick.done) ? "Everything works." : "For each joystick that is plugged in: press its buttons, then move it right round its edge." + (state.real ? "" : " Here, drag in the square and click the buttons.") }),
+			el("div", { class: "sticks" }, s.sticks.map((stick, n) => stickOf(stick, n, on && s.ready && !state.real))),
+			el("p", { class: "muted small", text: "One whose buttons were never seen counts as not plugged in: a socket with nothing in it can look like a joystick that moves." }),
+			el("div", { class: "row" }, [
+				!on && el("button", { type: "button", class: "btn primary", id: "btn-sticks", disabled: !resting() || state.left, text: one.lines.length ? "Start again" : "Start", onclick: () => warnedFirst(() => ask("start", "sticks")) }),
+				on && el("button", { type: "button", class: "btn primary", id: "btn-sticks-done", disabled: state.stopping || !s.ready, text: "I’ve moved them all", onclick: () => ask("finish_hand") })]),
+			one.lines.length > 0 && el("div", { class: "card" }, one.lines.map(lineOf))]);
+	}
+
+	function endPointer()
+	{
+		letGo();
+		dragged = null;
+	}
+
+	document.addEventListener("pointermove", drag);
+	document.addEventListener("pointerup", endPointer);
+	document.addEventListener("pointercancel", endPointer);
 
 	// ------------------------------------------------------------ probing
 
@@ -402,7 +494,7 @@ VM.app = (function ()
 		const v = state.verdict;
 		part("findings", [v, state.fault, state.shown, state.busy, state.mode, state.probe && state.probe.subject], function ()
 		{
-			if (!v || state.busy === "tests" || state.busy === "keys")
+			if (!v || state.busy === "tests" || state.hands.includes(state.busy))
 			{
 				return el("p", { class: "muted", text: state.busy ? "What it means comes at the end." : state.mode === "automatic" ? "Choose your machine, then press Test it all." : "Choose a test, then press Do this test." });
 			}

@@ -50,6 +50,23 @@ The keys that weren't seen are now red, and the report says what they have in co
 
 A real, working Master 128 did it on 30 December 2026, without BREAK. It has never been tried on a real Model B.
 
+## Test the joysticks
+
+For a BBC Micro or Master, with analogue joysticks.
+
+**Joystick port, untouched** is one of the tests in Automatic. It finds an analogue converter that doesn't work, and fire buttons that are stuck. No joystick needs to be plugged in.
+
+**Joysticks, moved** needs you, so it is in Manual only:
+
+1. Plug in one joystick or two, with the machine's power off.
+2. Choose the test, and press **Start**.
+3. Press the fire button, then move the joystick right round its edge. The dot shows where it is, and the green part where it has been.
+4. Press **I've moved them all**.
+
+**A joystick whose fire button was never seen counts as not plugged in.** An empty socket can look like a joystick that moves, so the button is how the test knows. If the dot doesn't get to an edge, that is more often the joystick than the computer: try another one.
+
+It has been tried with made-up joysticks and in an emulator only, not yet on a real machine.
+
 ## Probe with an oscilloscope
 
 After a fault the points to probe are under the results. In Manual, choose what to look at.
@@ -81,7 +98,7 @@ If you have a KiCad file of the machine's board, press **Show in KiCad** and cho
 | --- | --- |
 | BBC Model B | [turmoni's issue 3 board](https://codeberg.org/turmoni/bbc_micro_kicad): `issue3/bbc_micro.kicad_pcb`. On another issue some parts are elsewhere |
 | Simple 65C02 board | [tebl's version of Ben Eater's computer](https://github.com/tebl/BE6502-Build-a-65c02-computer): `BE6502 SBC.kicad_pcb` |
-| Master 128 | We know of none |
+| Master 128 | We know of none. [Domesday86's Acorn-Master-AIV](https://github.com/Domesday86/Acorn-Master-AIV) has its schematics, but no board |
 
 These are other people's work, so they aren't in this repository. turmoni asks that nothing written by an AI is sent to that project.
 

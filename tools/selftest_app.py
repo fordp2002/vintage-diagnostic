@@ -24,6 +24,7 @@ os.environ.setdefault("QT_API", "pyqt6")
 
 import session  # noqa: E402
 import diagnose  # noqa: E402
+import joysticks  # noqa: E402
 import keyboard  # noqa: E402
 import onerom_usb  # noqa: E402
 import practice  # noqa: E402
@@ -91,7 +92,7 @@ def every_key(one):
 	def press_all():
 		while one.busy and not one.state()["keyboard"]["ready"]:
 			time.sleep(0.01)
-		for number, copies in list(one.watch.copies.items()):
+		for number, copies in list(one.watches["keys"].copies.items()):
 			for _ in range(copies):
 				one.press(number, True)
 				one.press(number, False)
@@ -105,8 +106,8 @@ def every_key(one):
 	expect("the keyboard that nobody touches", statuses(wait(one))["keyboard"] == "pass")
 	one.start("keys")
 	press_all()
-	expect("a key goes green once it was seen", set(one.state()["keyboard"]["good"]) == set(one.watch.names), one.state()["keyboard"])
-	one.finish_keys()
+	expect("a key goes green once it was seen", set(one.state()["keyboard"]["good"]) == set(one.watches["keys"].names), one.state()["keyboard"])
+	one.finish_hand()
 	state = wait(one)
 	expect("every key works", statuses(state)["keys"] == "pass" and state["verdict"]["status"] == 0, state["message"])
 	expect("the report has the keys", "PASS        Keys" in one.report())
@@ -118,10 +119,47 @@ def every_key(one):
 	one.change("source", "practice-fault")
 	one.start("keys")
 	press_all()
-	one.finish_keys()
+	one.finish_hand()
 	state = wait(one)
 	keyboard.faults = faults
 	expect("a dead key is found", statuses(state)["keys"] == "wrong" and "Dead: Q." in one.report() and state["fault"] == "Q is dead", one.report())
+
+
+def sticks(one):
+	"""A made-up Model B's joysticks."""
+	def ready():
+		while one.busy and not one.state()["sticks"]["ready"]:
+			time.sleep(0.01)
+
+	def use(stick):
+		one.fire(stick, 0, True)
+		time.sleep(0.05)
+		one.fire(stick, 0, False)
+		time.sleep(0.08)
+		for axis in (0, 1):
+			for value in (255, 0, 128):
+				one.move(stick, axis, value)
+				time.sleep(0.08)
+	one.change("source", "practice")
+	one.start("joysticks")
+	expect("the joystick port that nobody touches", statuses(wait(one))["joysticks"] == "pass", one.state()["message"])
+	one.start("sticks")
+	ready()
+	use(0)
+	state = one.state()["sticks"]["sticks"]
+	expect("one joystick was moved and the other wasn't", state[0]["done"] and not state[1]["plugged"], state)
+	one.finish_hand()
+	state = wait(one)
+	expect("one works, and nothing is said of the other", statuses(state)["sticks"] == "untested" and "PASS        Left joystick" in one.report() and "NOT TESTED  Right joystick" in one.report(), one.report())
+	faults, joysticks.faults = joysticks.faults, lambda board: [joysticks.Fault("The left Fire is stuck", held=((0, 2, 4),))]
+	one.change("source", "practice-fault")
+	one.start("sticks")
+	ready()
+	use(1)
+	one.finish_hand()
+	state = wait(one)
+	joysticks.faults = faults
+	expect("a stuck button is found", statuses(state)["sticks"] == "wrong" and "looks down all the time" in one.report() and "PASS        Right joystick" in one.report(), one.report())
 
 
 def behind(folder: str):
@@ -197,6 +235,7 @@ def behind(folder: str):
 	expect("the settings are kept", (again.settings["machine"], again.settings["source"]) == ("simple6502", "practice"))
 
 	every_key(one)
+	sticks(one)
 
 	# A Master must get its MOS back whatever happens, and it is kept until then
 	one.change("machine", "master128")
@@ -328,6 +367,30 @@ def window(folder: str, pictures: str):
 		picture("8-dead-keys")
 		expect("a dead column is named", "column 3 " in api._session.report(), api._session.report())
 		keyboard.faults = faults
+		kinds, joysticks.faults = joysticks.faults, lambda board: [joysticks.Fault("Up and down stops halfway", value=lambda part, values: min(values[part], 170) if part == 1 else values[part])]
+		click(".test[data-key=sticks]")
+		click("#btn-sticks")
+		until("VM.app.state().busy === 'sticks' && VM.app.state().sticks.ready && document.querySelector('.stick.able .dot')", "the joysticks")
+
+		def pointer(which: str, kind: str, across: float, down: float):
+			shown.evaluate_js("(function () { const at = document.querySelector('%s'), box = at.getBoundingClientRect(); at.dispatchEvent(new PointerEvent('%s', { bubbles: true, clientX: box.left + box.width * %f, clientY: box.top + box.height * %f })); })()" % (which, kind, across, down))
+		pointer('[data-fire="0.0"]', "pointerdown", 0.5, 0.5)
+		until("document.querySelector('[data-fire=\"0.0\"].down')", "Fire lights up")
+		pointer('[data-fire="0.0"]', "pointerup", 0.5, 0.5)
+		until("document.querySelector('[data-fire=\"0.0\"].good')", "and works")
+		pointer('[data-stick="0"]', "pointerdown", 0.5, 0.5)
+		for across, down in ((0, 0.5), (0, 0), (1, 0), (1, 1), (0.3, 1), (0.25, 0.7)):
+			pointer('[data-stick="0"]', "pointermove", across, down)
+			time.sleep(0.25)
+		pointer('[data-stick="0"]', "pointerup", 0.25, 0.7)
+		dot = json.loads(shown.evaluate_js("(function () { const box = document.querySelector('.stick').getBoundingClientRect(), dot = document.querySelector('.stick .dot').getBoundingClientRect(); return JSON.stringify([(dot.left + dot.width / 2 - box.left) / box.width, (dot.top + dot.height / 2 - box.top) / box.height]); })()"))
+		expect("the dot is where the joystick is", abs(dot[0] - 0.25) < 0.02 and abs(dot[1] - 0.7) < 0.02, dot)
+		picture("10-joysticks")
+		click("#btn-sticks-done")
+		until("VM.app.state().verdict && !VM.app.state().busy && document.querySelector('#findings h1').textContent === 'Fault found'", "an end that wasn't reached")
+		picture("11-joystick-fault")
+		expect("and which end", "Up and down never gets fully up" in api._session.report(), api._session.report())
+		joysticks.faults = kinds
 		pick("Machine", "master128")
 		until("VM.app.state().machine === 'master128'", "a Master")
 		click(".test[data-key=keys]")

@@ -55,6 +55,17 @@
 		{"name": "ROM 14", "at": "8000", "size": "4000", "image_offset": "18000", "if": ["FE30&8F=0E"], "select": ["FE30=0E"], "chip": "IC24"},
 		{"name": "ROM 15", "at": "8000", "size": "4000", "image_offset": "1C000", "if": ["FE30&8F=0F"], "select": ["FE30=0F"], "chip": "IC24"}
 	],
+	"joysticks": {"program": "master128/joysticks.json", "parts": ["IC49", "IC8", "SK12"],
+		"converter": {"name": "The analogue converter IC49", "status": 0, "bit": 7, "done": 0, "echo": "0-2", "channel": "channel %d", "needs": "its 1 MHz clock, or the capacitor on it"},
+		"sticks": [
+			{"name": "Left joystick", "axes": [
+				{"name": "Left and right", "at": "0.1", "low": "right", "high": "left", "line": "channel 0 of the converter"},
+				{"name": "Up and down", "at": "1.1", "low": "down", "high": "up", "line": "channel 1 of the converter"}],
+				"buttons": [{"name": "Fire", "at": "0.2.4", "down": 0, "line": "PB4 of IC8"}]},
+			{"name": "Right joystick", "axes": [
+				{"name": "Left and right", "at": "2.1", "low": "right", "high": "left", "line": "channel 2 of the converter"},
+				{"name": "Up and down", "at": "3.1", "low": "down", "high": "up", "line": "channel 3 of the converter"}],
+				"buttons": [{"name": "Fire", "at": "0.2.5", "down": 0, "line": "PB5 of IC8"}]}]},
 	"keyboard": {"program": "master128/keyboard.json", "keys": [
 			"+1.75 f0=20 f1=71 f2=72 f3=73 f4=14 f5=74 f6=75 f7=16 f8=76 f9=77 +1 BREAK=RESET +1 ↑=39 +1.25 KP_+=3A KP_-=3B KP_/=4A KP_*=5B",
 			"+0.25 ESCAPE=70 1=30 2=31 3=11 4=12 5=13 6=34 7=24 8=15 9=26 0=27 -=17 ^=18 \\=78 ←=19 →=79 +0.75 KP_7=1B KP_8=2A KP_9=2B KP_#=5A",
@@ -66,5 +77,5 @@
 		"answer": {"bit": 7, "down": 1, "name": "PA7"}, "echo": {"bits": "0-6", "name": "PA%d"}, "matrix": {"from": "10", "column": "0-3", "row": "4-6"},
 		"flag": {"bit": 0, "name": "CA2", "without": "The MOS wouldn't notice any key but SHIFT and CTRL"}, "links": ["02", "03", "04", "05", "06", "07", "08", "09"]},
 	"irq": "IC8, IC6, the ACIA, the Tube, or a cartridge or card. Unplug those first",
-	"not_tested": ["each key, unless you do that test, and the video, sound, clock and CMOS RAM", "the serial, analogue, printer and user ports", "the Tube and cartridges", "reading a disc"]
+	"not_tested": ["each key and the joysticks, unless you do those tests, and the video, sound, clock and CMOS RAM", "the serial, printer and user ports", "the Tube and cartridges", "reading a disc"]
 }

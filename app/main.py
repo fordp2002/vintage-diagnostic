@@ -79,11 +79,17 @@ class Api:
 	def start(self, key=""):
 		return self._session.start(key)
 
-	def finish_keys(self):
-		return self._session.finish_keys()
+	def finish_hand(self):
+		return self._session.finish_hand()
 
 	def press(self, number, down):
 		self._session.press(number, down)
+
+	def fire(self, stick, button, down):
+		self._session.fire(stick, button, down)
+
+	def move(self, stick, axis, value):
+		self._session.move(stick, axis, value)
 
 	def stop(self):
 		return self._session.stop()

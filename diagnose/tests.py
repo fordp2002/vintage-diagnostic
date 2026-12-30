@@ -7,8 +7,35 @@ The tests of a board as people see them, in the order to do them. Each is one or
 
 from typing import NamedTuple
 
+import joysticks
+import keyboard
 
-UNTOUCHED, KEYS = "keyboard", "keys"		# these two aren't programs with an end, like the rest: see keyboard.py
+
+class Hand(NamedTuple):
+	"""A pair of tests of something that a person uses. They have no end, like the rest: see loop.py."""
+	name: str				# of the test that nobody touches, of its recording, and of what a board's file has for it
+	person: str				# the key of the other one
+	module: object			# with Watch, Pretend and faults
+	untouched: tuple		# the name of the first, and what it does
+	moved: tuple			# the other's
+	hands_off: str			# while the first is done
+	how: str					# what the person must do
+
+
+HANDS = (
+	Hand("keyboard", "keys", keyboard,
+		("Keyboard, untouched", "Reads every key while nobody presses one. It finds a keyboard that doesn't answer, stuck keys and stuck lines. The machine's screen and sound needn't work."),
+		("Keyboard, every key", "Press each key once, by itself. The machine's screen and sound needn't work."),
+		"Don’t touch the keyboard", "Press each key of the computer once, by itself, the one that resets it last"),
+	Hand("joysticks", "sticks", joysticks,
+		("Joystick port, untouched", "Reads the joystick port while nobody touches it. It finds a converter that doesn't work, and stuck buttons. No joystick needs to be plugged in."),
+		("Joysticks, moved", "Move each joystick to all its ends and press its buttons. The machine's screen and sound needn't work."),
+		"Don’t touch the joysticks", "For each joystick that is plugged in: press its buttons, then move it right round its edge"))
+
+
+def hands(board) -> list:
+	"""Those that this board has."""
+	return [hand for hand in HANDS if getattr(board, hand.name)]
 
 
 class Test(NamedTuple):
@@ -39,9 +66,9 @@ def all_tests(board, programs: list) -> list:
 			found.append(test("ram-" + item.name.replace(" ", "-").lower(), item.name, "A quick look: fills all of it, then reads it back. It doesn't find every fault. All RAM, over time does.", lambda program, name=item.name: program.items == (name,) and not program.march))
 	march = test("march", "All RAM, over time", "The thorough one, March C-. It goes over all of RAM again and again with seconds between a store and the read of it, so it finds weak DRAM and bytes that disturb each other.", lambda program: program.march, "ram", "register")		# it only glances at the ROMs
 	found += [march] * bool(march.programs)
-	if board.keyboard:
-		found.append(Test(UNTOUCHED, "Keyboard, untouched", "Reads every key while nobody presses one. It finds a keyboard that doesn't answer, stuck keys and stuck lines. The machine's screen and sound needn't work.", ("keyboard",), ()))
-		found.append(Test(KEYS, "Keyboard, every key", "Press each key once, by itself. The machine's screen and sound needn't work.", ("keyboard",), (), True))
+	for hand in hands(board):
+		found.append(Test(hand.name, *hand.untouched, (hand.name,), ()))
+		found.append(Test(hand.person, *hand.moved, (hand.name,), (), True))
 	return found
 
 

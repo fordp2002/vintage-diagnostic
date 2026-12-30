@@ -172,7 +172,7 @@ class Typist:
 			self.early = self.made_up.time - self.made_up.start < 0.16
 		if not self.turns:
 			return [True], [], []
-		self.made_up.keys.pressed = self.turns.pop(0)
+		self.made_up.hands["keyboard"].pressed = self.turns.pop(0)
 		return [], [], []
 
 
@@ -193,7 +193,7 @@ def the_command():
 				made_up = MadeUp(board, programs)
 				typist = Typist(made_up, numbers or [])
 				if numbers is None:
-					made_up.keys.window = lambda now, size: bytes([0x6C]) * size
+					made_up.hands["keyboard"].window = lambda now, size: bytes([0x6C]) * size
 				diagnose.own_recorder = lambda: live.Recorder(made_up, None, made_up.clock, made_up.sleep)
 				diagnose.select, sys.stdin, sys.argv = typist, io.StringIO("\n"), ["diagnose.py", "keys", folder]
 				said = io.StringIO()

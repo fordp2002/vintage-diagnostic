@@ -119,24 +119,41 @@ def span(text: str) -> tuple:
 def keyboard(one: dict, folder: str) -> dict:
 	"""How to understand what the keyboard's test reads. keyboard.py explains it. The test itself, with every
 	address, is in assembler."""
-	with open(os.path.join(folder, one["program"]), "r", encoding="utf-8") as f:
-		built = json.load(f)
-	labels = {name: number(value) for name, value in built["labels"].items()}
-	for name in ("start", "pause", "pause_end", "round", "keys", "keys_end"):
-		if name not in labels:
-			raise BoardError("%s has no label %s" % (one["program"], name))
+	import loop
+	built = loop.load(folder, one["program"], "keys", "keys_end", *["flag"] * bool(one.get("flag")))
 	words = " ".join(one["keys"]).split()
 	matrix, echo, flag = one["matrix"], one.get("echo"), one.get("flag")
-	if flag and "flag" not in labels:
-		raise BoardError("%s has no label flag" % one["program"])
 	which = [word.rpartition("=")[2].partition("*")[0] for word in words if "=" in word]
 	bits = {"." in one for one in which if one != "RESET"}
 	if len(bits) > 1:
 		raise BoardError("either all keys have a bit, as Q=7.6, or none")
 	each_bit = True in bits
-	return {**one, "each_bit": each_bit, "code": bytes.fromhex("".join(built["code"])), "labels": labels, "keys": key_rows(one["keys"]),
+	return {**one, **built, "each_bit": each_bit, "keys": key_rows(one["keys"]),
 		"links": [number(link) for link in one.get("links", [])], "echo": {**echo, "bits": span(echo["bits"])} if echo else None,
 		"matrix": {"from": number(matrix.get("from", "0")), "column": span(matrix["column"]), "row": span(matrix["row"])}, "flag": flag}
+
+
+def joysticks(one: dict, folder: str) -> dict:
+	"""How to understand what the joysticks' test reads. joysticks.py explains it."""
+	import loop
+
+	def place(text: str) -> tuple:
+		"""0.2.4 is part 0, read 2, bit 4. The bit may be left out."""
+		found = tuple(int(part) for part in text.split("."))
+		if len(found) not in (2, 3) or len(found) == 3 and found[2] > 7:
+			raise BoardError("%s should be like 0.2, or 0.2.4 with a bit" % text)
+		return found + (0,) * (3 - len(found))
+	sticks = []
+	for stick in one["sticks"]:
+		sticks.append({**stick, "axes": [{**axis, "at": place(axis["at"])} for axis in stick.get("axes", [])], "buttons": [{**button, "at": place(button["at"])} for button in stick["buttons"]]})
+		if not stick["buttons"]:
+			raise BoardError("%s has no button, so nobody could say that it is plugged in" % stick["name"])
+	converter = one.get("converter")
+	if converter:
+		converter = {**converter, "echo": span(converter["echo"])}
+	elif any(stick["axes"] for stick in sticks):
+		raise BoardError("joysticks with axes need a converter")
+	return {**one, **loop.load(folder, one["program"], "reads", "reads_end"), "sticks": sticks, "converter": converter}
 
 
 def chips(text) -> dict:
@@ -177,6 +194,7 @@ class Board:
 		self.interrupts = data.get("interrupts", True)
 		self.parts = data.get("parts", {})		# chip: its reference on a KiCad board, if that isn't its name
 		self.keyboard = keyboard(data["keyboard"], os.path.dirname(path)) if "keyboard" in data else None
+		self.joysticks = joysticks(data["joysticks"], os.path.dirname(path)) if "joysticks" in data else None
 		self.served = data.get("served", "socket")		# "megarom": by another One ROM than the one that records
 		if self.served not in ("socket", "megarom"):
 			raise BoardError("served should be socket or megarom, not %s" % self.served)

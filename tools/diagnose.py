@@ -12,6 +12,7 @@ Find faults on a 6502 board with a One ROM in place of its ROM. diagnose/README.
   diagnose.py tests FOLDER                 the tests that these are
   diagnose.py record FOLDER --test NAME    only this test, again if it was done before
   diagnose.py keys FOLDER                  the keyboard: press each key and see it here. On a Master, with --master
+  diagnose.py sticks FOLDER                the joysticks, in the same way
   diagnose.py check FOLDER                 what the recordings show
   diagnose.py probe FOLDER                 after a fault: the points to probe with an oscilloscope
   diagnose.py probe FOLDER --on NAME       the points for this chip, ROM or RAM, with or without a fault
@@ -37,7 +38,6 @@ TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[1:1] = [os.path.join(TOP, "diagnose"), os.path.join(TOP, "onerom")]
 
 import check  # noqa: E402
-import keyboard  # noqa: E402
 import kicad  # noqa: E402
 import live  # noqa: E402
 import probe  # noqa: E402
@@ -53,9 +53,8 @@ import onerom_trace  # noqa: E402
 import onerom_usb  # noqa: E402
 
 PLAN = "plan.json"
-KEYBOARD = "keyboard.bin"
 LOST = 20						# looks in a row at a CPU that does something else
-START = 200						# looks until the keyboard's program must have begun
+START = 200						# looks until a test that goes round must have begun
 
 
 class Problem(Exception):
@@ -143,12 +142,12 @@ def record(options) -> int:
 	is_master = is_a_master(board)
 	if is_master != options.master:
 		raise Problem("a Master needs --master" if is_master else "--master is for a Master only")
-	untouched = board.keyboard
+	untouched = tests.hands(board)
 	if options.test:
 		only = tests.find(tests.all_tests(board, programs), options.test)
-		if only.key == tests.KEYS:
-			raise Problem("it needs somebody to press the keys: diagnose.py keys %s" % options.folder)
-		untouched = only.key == tests.UNTOUCHED
+		if only.person:
+			raise Problem("it needs somebody at the machine: diagnose.py %s %s" % (only.key, options.folder))
+		untouched = [hand for hand in untouched if hand.name == only.key]
 		if not only.programs:
 			raise Problem("%s can't be done without knowing what is in the ROMs: use make with --image" % only.name)
 		programs = [program for program in programs if program.name in only.programs]
@@ -161,66 +160,70 @@ def record(options) -> int:
 	return record_some(options.folder, board, programs, recorder, untouched)
 
 
-def record_some(folder: str, board: Board, programs: list, recorder, untouched: bool) -> int:
-	"""And the keyboard, if the rest could be done."""
+def record_some(folder: str, board: Board, programs: list, recorder, untouched: list) -> int:
+	"""And the keyboard and such, if the rest could be done."""
 	result = record_all(folder, board, programs, recorder)
-	if untouched and not result:
-		print("keyboard, which nobody should touch now")
-		record_keyboard(folder, board, recorder)
+	for hand in untouched if not result else ():
+		print("%s, which nobody should touch now" % hand.name)
+		record_hand(folder, board, recorder, hand)
 	return result
 
 
-def record_keyboard(folder: str, board: Board, recorder):
-	"""A few short looks at a keyboard that nobody touches."""
-	plan = keyboard.Round(board)
+def record_hand(folder: str, board: Board, recorder, hand):
+	"""A few short looks at a keyboard, or whatever it is, that nobody touches."""
+	plan = hand.module.Watch(board).plan
 	recorder.reset(plan.program.rom, 256)
 	recorder.sleep(0.5)
-	write(os.path.join(folder, KEYBOARD), b"".join(recorder.now(plan.size)[0] for _ in range(5)))
+	write(os.path.join(folder, hand.name + ".bin"), b"".join(recorder.now(plan.size)[0] for _ in range(5)))
 
 
-def keyboard_lines(folder: str, board: Board) -> list:
-	"""What those show."""
-	if not board.keyboard:
-		return []
-	path = os.path.join(folder, KEYBOARD)
-	watch = keyboard.Watch(board)
-	if os.path.exists(path):
-		data = read(path)
-		for at in range(0, len(data), watch.plan.size):
-			watch.feed(data[at:at + watch.plan.size])
-		return watch.untouched()
-	return [Line(NOT_TESTED, "Keyboard, untouched", ["It wasn't recorded"])]
+def hand_lines(folder: str, board: Board, only=None) -> list:
+	"""What those show, or the one of this Hand."""
+	lines = []
+	for hand in [only] if only else tests.hands(board):
+		path, watch = os.path.join(folder, hand.name + ".bin"), hand.module.Watch(board)
+		if os.path.exists(path):
+			data = read(path)
+			for at in range(0, len(data), watch.plan.size):
+				watch.feed(data[at:at + watch.plan.size])
+			lines += watch.untouched()
+		else:
+			lines.append(Line(NOT_TESTED, hand.untouched[0], ["It wasn't recorded"]))
+	return lines
 
 
-def keys(options) -> int:
-	"""Say each key as it is pressed, until Return is pressed on the PC."""
+def by_hand(options) -> int:
+	"""Say what works as it is used, until Return is pressed on the PC."""
 	board, _ = load(options.folder)
-	if not board.keyboard:
-		raise Problem("the file of this board says nothing of a keyboard")
+	hand = next((hand for hand in tests.hands(board) if hand.person == options.command), None)
+	if not hand:
+		raise Problem("the file of this board says nothing of that")
 	if is_a_master(board) != options.master:
 		raise Problem("a Master needs --master" if is_a_master(board) else "--master is for a Master only")
 	master = Master(board) if options.master else None
 	recorder = master.recorder if master else own_recorder()
 	back = True
 	try:
-		watch = keyboard.Watch(board)
+		watch = hand.module.Watch(board)
 		recorder.reset(watch.plan.program.rom, 256)
-		print("Starting. Don't press a key yet.", flush=True)
+		print("Starting. %s yet." % hand.hands_off.replace("’", "'"), flush=True)
 		for _ in range(START):
 			watch.feed(recorder.now(watch.plan.size)[0])
 			if watch.rounds:
 				break
 		else:
 			raise Problem("the CPU doesn't run the program. Do the other tests first")
-		print("Press each key of the computer once, by itself, BREAK last. Then press Return here on the PC.", flush=True)
+		print("%s. Then press Return here on the PC." % hand.how, flush=True)
 		told = set()
 		while not select.select([sys.stdin], [], [], 0)[0]:
 			watch.feed(recorder.now(watch.plan.size)[0])
 			if watch.lost > LOST:
 				raise Problem("the CPU doesn't run the program. Do the other tests first")
-			for number in sorted(watch.good() - told):
-				told.add(number)
-				print("  %-12s %d to go" % (watch.names[number], len(watch.names) - len(told)), flush=True)
+			works = watch.works()
+			for name in works:
+				if works[name] and name not in told:
+					told.add(name)
+					print("  %-40s %d to go" % (name, len(works) - len(told)), flush=True)
 		sys.stdin.readline()
 	finally:
 		if master:
@@ -291,7 +294,7 @@ class Master:
 		return False
 
 
-def record_master(folder: str, board: Board, programs: list, untouched: bool) -> int:
+def record_master(folder: str, board: Board, programs: list, untouched: list) -> int:
 	master = Master(board)
 	ok = False
 	forget(folder, programs)
@@ -395,10 +398,10 @@ def results_of(folder: str) -> tuple:
 	"""(the board, its Lines, the Places where the fault may be)"""
 	board, programs = load(folder)
 	recordings, lines = lines_of(folder, board, programs)
-	if not recordings and not any(line.verdict == FAIL for line in lines) and not os.path.exists(os.path.join(folder, KEYBOARD)):
+	if not recordings and not any(line.verdict == FAIL for line in lines) and not any(os.path.exists(os.path.join(folder, hand.name + ".bin")) for hand in tests.hands(board)):
 		raise Problem("there are no recordings in %s" % folder)
 	more, places = check.check(board, programs, recordings)
-	return board, lines + more + keyboard_lines(folder, board), places
+	return board, lines + more + hand_lines(folder, board), places
 
 
 def look(options) -> int:
@@ -542,10 +545,11 @@ def main() -> int:
 	one = commands.add_parser("tests", help="the tests of the board that the folder is for")
 	one.add_argument("folder")
 	one.set_defaults(do=show_tests)
-	one = commands.add_parser("keys", help="press each key of the keyboard, and see which work")
-	one.add_argument("folder")
-	one.add_argument("--master", action="store_true", help="on a Master, with a One ROM as its MegaROM and another that records")
-	one.set_defaults(do=keys)
+	for name, words in (("keys", "press each key of the keyboard, and see which work"), ("sticks", "move the joysticks, and see what gets there")):
+		one = commands.add_parser(name, help=words)
+		one.add_argument("folder")
+		one.add_argument("--master", action="store_true", help="on a Master, with a One ROM as its MegaROM and another that records")
+		one.set_defaults(do=by_hand)
 	one = commands.add_parser("check", help="say what the recordings show")
 	one.add_argument("folder")
 	one.set_defaults(do=look)
