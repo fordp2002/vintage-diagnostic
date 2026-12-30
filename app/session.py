@@ -264,23 +264,33 @@ class Session:
 			said = ("", False)
 			try:
 				said = (work() or "", False)
-				if self.stopping.is_set() and self.looping:
-					self._end_loop()		# Stop was pressed while the loop started
 			except Stopped:
 				said = ("Stopped", False)
 			except (KeyboardInterrupt, SystemExit):
 				raise
 			except Exception as error:
 				said = (str(error) or type(error).__name__, True)
-			with self.lock:
-				self.busy = self.current = self.progress = ""
-				self.stopping.clear()
-				# What went wrong while the MOS was put back must stay in sight
-				if said[0] and not self.message["error"]:
-					self._say(*said)
-				self._changed()
+			while not self._no_longer_busy(said):
+				try:
+					self._end_loop()		# Stop was pressed while the loop started
+				except Exception as error:
+					said = (str(error) or type(error).__name__, True)
 		self.thread = threading.Thread(target=run, daemon=True)
 		self.thread.start()
+
+	def _no_longer_busy(self, said: tuple) -> bool:
+		"""No longer busy, unless there is a loop that is still to be stopped. Both are decided
+		under the lock, or a Stop between them would be lost."""
+		with self.lock:
+			if self.stopping.is_set() and self.looping:
+				return False
+			self.busy = self.current = self.progress = ""
+			self.stopping.clear()
+			# What went wrong while the MOS was put back must stay in sight
+			if said[0] and not self.message["error"]:
+				self._say(*said)
+			self._changed()
+			return True
 
 	def _look_for_stop(self):
 		if self.stopping.is_set():

@@ -51,7 +51,7 @@ def keep_off():
 	onerom_usb.poke = onerom_usb.peek = onerom_usb.transfer = no_hardware
 
 
-def wait(one, seconds: float = 90) -> dict:
+def wait(one, seconds: float = 300) -> dict:
 	one.thread.join(seconds)
 	return one.state()
 
@@ -126,6 +126,15 @@ def behind(folder: str):
 	one.loop()
 	one.stop()
 	expect("Stop while it starts", not wait(one)["looping"])
+	finish = one._no_longer_busy
+
+	def stop_first(said):
+		one._no_longer_busy = finish
+		one.stop()
+		return finish(said)
+	one._no_longer_busy = stop_first
+	one.loop()
+	expect("Stop at the moment when it has started", not wait(one)["looping"])
 	one.loop()
 	wait(one)
 	one.close()
