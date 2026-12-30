@@ -60,6 +60,13 @@ A recording is only 0.18 seconds at 2 MHz, so the march is cut into stages with 
 
 At each stage it also reads the registers and stores new values, to see that RAM and registers don't share an address.
 
+## RAM that need not be there
+
+A link can put a ROM socket in the place of some RAM, as on a Master. Each quick test of RAM stores a byte everywhere and reads it, then does the same with its opposite. RAM gives back both. A ROM or an empty socket gives the same byte both times, so no bit is ever right both ways, but for a few by chance.
+
+- **Only the quick tests decide this.** After the march's wait, RAM that forgets everything would look the same.
+- **A broken select looks like a link in its other position.** So this is never a pass: the report says "not tested", and what to look at. If one link moves two banks and only one is gone, it can't be the link, and that is a fault.
+
 ## The keyboard
 
 How a keyboard is read is only in the assembler, and what the bytes mean only in the board's file: [how to write one](../docs/diagnose.md#a-test-for-its-keyboard). The PC runs the test in its simulated CPU to know what must be on the bus, and finds the reads by their labels.

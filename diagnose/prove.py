@@ -281,6 +281,10 @@ def faults(board: Board, dice: random.Random) -> list:
 	singles = [fault for fault in found if isinstance(fault.parts, Bent) and fault.idle is None]
 	for _ in range(60):
 		one, two = dice.sample(singles, 2)
+		if one.touches and two.touches and hasattr(one.parts, "absent") and hasattr(two.parts, "absent"):
+			links = {item.absent_if for item in board.items if item.name in one.touches | two.touches}
+			if len(links) == 1 and links != {""}:
+				continue			# That is a link's other position, and no fault. The report says so
 		parts = {**one.parts.__dict__, **two.parts.__dict__}
 		for name in set(one.parts.__dict__) & set(two.parts.__dict__) - {"absent", "irq", "also", "ram_chips"}:
 			first, second = getattr(one.parts, name), getattr(two.parts, name)

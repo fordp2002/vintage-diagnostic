@@ -43,10 +43,10 @@
 		{"name": "ANDY", "at": "8000", "size": "1000", "memory": "main memory", "offset": "8000", "if": ["FE30&80=80"], "select": ["FE30=80"], "chips": {"0-3": "IC23", "4-7": "IC17"}, "bus": "CD0-CD7, from IC20"},
 		{"name": "Shadow RAM", "at": "3000", "size": "5000", "memory": "main memory", "offset": "B000", "if": ["FE34&04=04"], "select": ["FE34=04"], "chips": {"0-3": "IC23", "4-7": "IC17"}, "bus": "CD0-CD7, from IC20"},
 		{"name": "Main RAM", "at": "0000", "size": "8000", "memory": "main memory", "chips": {"0-3": "IC23", "4-7": "IC17"}, "bus": "CD0-CD7, from IC20"},
-		{"name": "Sideways RAM 4", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "0000", "if": ["FE30&0F=04"], "select": ["FE30=04"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
-		{"name": "Sideways RAM 5", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "4000", "if": ["FE30&0F=05"], "select": ["FE30=05"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
-		{"name": "Sideways RAM 6", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "8000", "if": ["FE30&0F=06"], "select": ["FE30=06"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
-		{"name": "Sideways RAM 7", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "C000", "if": ["FE30&0F=07"], "select": ["FE30=07"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"}
+		{"name": "Sideways RAM 4", "absent_if": "LK18 is east, for a ROM in IC41, and not west", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "0000", "if": ["FE30&0F=04"], "select": ["FE30=04"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Sideways RAM 5", "absent_if": "LK18 is east, for a ROM in IC41, and not west", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "4000", "if": ["FE30&0F=05"], "select": ["FE30=05"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Sideways RAM 6", "absent_if": "LK19 is east, for a ROM in IC37, and not west", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "8000", "if": ["FE30&0F=06"], "select": ["FE30=06"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Sideways RAM 7", "absent_if": "LK19 is east, for a ROM in IC37, and not west", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "C000", "if": ["FE30&0F=07"], "select": ["FE30=07"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"}
 	],
 	"roms": [
 		{"name": "ROM 9", "at": "8000", "size": "4000", "image_offset": "4000", "if": ["FE30&8F=09"], "select": ["FE30=09"], "chip": "IC24"},

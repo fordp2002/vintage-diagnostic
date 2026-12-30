@@ -68,6 +68,12 @@ class Bytes:
 		elif self.count % 61 == 0:
 			keep[self.count // 61 % KEEP] = (address, want, got)
 
+	def is_ram(self):
+		"""Does it keep anything? RAM gives back a byte and its opposite. A ROM or an empty socket never does both,
+		but for a few bits by chance. None if too little was read to know."""
+		both = sum(bin(one & zero).count("1") for one, zero in zip(self.ones, self.zeros))
+		return True if both * 100 >= len(self.ones) * 8 else False if self.count >= 2 * len(self.ones) else None
+
 	def bits(self) -> int:
 		"""The bits that were ever wrong."""
 		return sum(1 << bit for bit in range(8) if self.lost[bit] or self.gained[bit])
@@ -375,6 +381,7 @@ class Line(NamedTuple):
 	notes: List[str]
 	item: object = None		# if bytes from it were wrong
 	first: tuple = ()			# the first of those: address, wanted, got
+	gone: bool = False		# no RAM answers, and that may be right
 
 
 def names(bits: int) -> str:
@@ -410,6 +417,45 @@ def describe(item, found: Bytes) -> List[str]:
 	return notes
 
 
+def not_there(board: Board, done: list) -> dict:
+	"""RAM that need not be fitted and that keeps nothing: {its name: what to say}. What decides whether it is there
+	does so for all with the same words, so if some of that is there, the rest is broken and not in this."""
+	there = {}
+	for item in board.items:
+		if item.absent_if:
+			quick = Bytes(item.size)
+			for one in done:
+				# Not what was read after a wait: RAM that forgets would look the same
+				if item.name in one.items and not one.held:
+					quick.join(one.items[item.name])
+			there[item.name] = quick.is_ram()
+			if any(one.held and one.items[item.name].count and not one.items[item.name].wrong for one in done if item.name in one.items):
+				there[item.name] = True
+	found = {}
+	for item in board.items:
+		if there.get(item.name, True) is not False:
+			continue
+		others = [other.name for other in board.items if other.absent_if == item.absent_if and other is not item]
+		if any(there[name] for name in others):
+			continue
+		found[item.name] = ["No RAM answers here. That is right if %s. Then say that it isn't fitted" % item.absent_if, "If not, it is a fault: in that, or in what selects this RAM"]
+		left = [name for name in others if there[name] is None]
+		if left:
+			found[item.name].append("Test %s too. If that is there, this is a fault" % " and ".join(left))
+	return found
+
+
+def ram_found(board: Board, lines: List[Line]) -> str:
+	"""How much there is of the RAM that need not be fitted, or nothing if that isn't known for all of it."""
+	some = [item.name for item in board.items + board.without if item.absent_if]
+	verdicts = {line.name: line for line in lines}
+	there = [name for name in some if name in verdicts and verdicts[name].verdict == PASS]
+	known = there + [name for name in some if name in verdicts and verdicts[name].gone] + [item.name for item in board.without if item.absent_if]
+	if not some or len(known) < len(some):
+		return ""
+	return "RAM that need not be fitted: %d of %d found%s" % (len(there), len(some), ": " + ", ".join(there) if there else "")
+
+
 def judge(board: Board, programs: list, results: Dict[str, Followed]) -> tuple:
 	"""(a Line for each thing on the board, the Places where the fault may be)"""
 	lines = []
@@ -437,8 +483,11 @@ def judge(board: Board, programs: list, results: Dict[str, Followed]) -> tuple:
 	if short:
 		lines[-1].notes.append("The recording ends before the program does: " + ", ".join(short))
 
-	failed, passed = {}, []
+	failed, passed, gone = {}, [], not_there(board, done)
 	for item in [board.rom] + board.items:
+		if item.name in gone:
+			lines.append(Line(NOT_TESTED, item.name, gone[item.name], gone=True))
+			continue
 		mine = [program.name for program in programs if item.name in program.items]
 		here = [results[name] for name in mine if name in results]
 		notes = []
@@ -546,6 +595,8 @@ def report(board: Board, lines: List[Line], places: list = (), out=None, whole: 
 			print("  %-11s   %s" % ("", note), file=out)
 	result = status(lines)
 	print({0: "No fault found in what was tested.", 1: "FAULT FOUND.", 3: "NOT FINISHED: no fault found so far, but not everything was tested."}[result], file=out)
+	if ram_found(board, lines):
+		print(ram_found(board, lines) + ".", file=out)
 	first = [line.name for line in lines if line.verdict == FAIL and line.name in ("RESET", "Clock")]
 	if first:
 		print("\nPut %s right first. Everything else that is wrong may come from that." % " and ".join(first), file=out)

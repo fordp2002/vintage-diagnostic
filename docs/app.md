@@ -35,6 +35,8 @@ When all of the test that you look at has passed, the middle of the window turns
 | Automatic | All the tests. If RESET, the clock or the ROM is wrong it stops there, as all the rest depends on them |
 | Manual | The test that you choose, as often as you like. After the first, click another that hasn't been done and it starts at once. After **Stop**, press **Do this test** again. It can also show the points to probe for any chip, ROM or RAM, with or without a fault |
 
+**Sideways RAM on a Master:** the report says how many of its four banks were found. Two links inside the Master each choose between RAM and a ROM socket for two banks, 4 and 5 or 6 and 7. If neither bank of a pair answers, the report asks you to look at that link. If only one does, that is a fault. If your Master has a ROM there, take the tick off those banks in **Set up**.
+
 A single test rules out less than all of them together. So for a fault that you can't place, use Automatic.
 
 ## Test the keyboard

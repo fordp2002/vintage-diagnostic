@@ -305,7 +305,7 @@ class Session:
 		first = [line.name for line in lines if line.verdict == FAIL and line.name in ("RESET", "Clock")]
 		return {"test": key, "status": check.status(self.done[key] if key else lines), "first": first,
 			"places": [] if first else [{"likely": one.how == FITS, "tag": one.tag, "text": one.text, "why": one.why} for one in together(places)],
-			"conflict": any(one.tag == "conflict" for one in places), "never": [] if key else check.never_tested(self.board)}
+			"conflict": any(one.tag == "conflict" for one in places), "never": [] if key else check.never_tested(self.board), "ram": "" if key else check.ram_found(self.board, lines)}
 
 	def _probe(self):
 		if not self.steps:

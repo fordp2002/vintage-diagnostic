@@ -19,6 +19,7 @@ import tempfile
 import zlib
 
 import diagnose
+import check
 import live
 import march
 import programs
@@ -109,12 +110,56 @@ def whole_way(folder: str, name: str, fault, status: int, *wanted, only: int = 0
 	place = os.path.join(folder, name.replace(" ", "-"))
 	made, text = run("make", on, place)
 	board, programs = diagnose.load(place)
-	made_up = MadeUp(board, programs, fault, **others)
+	made_up = MadeUp(board, programs, fault(board) if callable(fault) else fault, **others)
 	with contextlib.redirect_stdout(io.StringIO()):
 		diagnose.record_all(place, board, programs, live.Recorder(made_up, None, made_up.clock, made_up.sleep))
 	got, report = run("check", place)
 	count = len([one for one in os.listdir(place) if one.endswith(".bin")])
 	return name, made == 0 and got == status and all(words in report for words in wanted) and only in (0, count), text + report
+
+
+def in_socket(board) -> prove.Fault:
+	"""A ROM in place of two banks of a Master's RAM. The test's own will do, as any would."""
+	names = "Sideways RAM 6", "Sideways RAM 7"
+	return prove.Fault("", Bent(also=(names, board.rom, lambda ram, rom: rom)), set(names))
+
+
+BANKS = tuple("Sideways RAM %d" % n for n in (4, 5, 6, 7))
+LINKS = (("all four", (), "++++", "4 of 4"), ("both of a link's", BANKS[2:], "++--", "2 of 4"), ("none", BANKS, "----", "0 of 4"),
+	("one of a link's two, which is a fault", BANKS[2:3], "++x+", ""), ("one of each, which is a fault", BANKS[1:3], "+xx+", ""))
+
+
+def quick_look(job) -> tuple:
+	"""One of the quick tests of a bank on a made-up Master, with these banks not there: (its name, what it showed)"""
+	name, absent, idle = job
+	board = Board("master128")
+	program = next(program for program in all_programs(board) if program.name == name)
+	fault = prove.Fault("", Bent(absent=absent), set(absent), idle)
+	run = check.expected(board, program, 0)
+	return name, check.follow(board, program, prove.record(board, program, fault, 0, len(run) + 20), [run])
+
+
+def banks() -> list:
+	"""(what is wrong, was it judged right) for RAM that a link can take away, from the quick looks only."""
+	board = Board("master128")
+	quick = [program for program in all_programs(board) if program.name.startswith("sideways-ram-")]
+	cases = [(link, idle) for link in LINKS for idle in (None, 0x00, 0xFF)]
+	with multiprocessing.get_context("fork").Pool(min(12, os.cpu_count() or 1)) as pool:
+		seen = pool.map(quick_look, [(program.name, link[1], idle) for link, idle in cases for program in quick], chunksize=1)
+
+	def judged(results: dict) -> tuple:
+		lines = [line for line in check.judge(board, quick, results)[0] if line.name in BANKS]
+		return "".join({check.PASS: "+", check.FAIL: "x", check.NOT_TESTED: "-"}[line.verdict] for line in lines), check.ram_found(board, lines), str([line.notes for line in lines])
+
+	found = []
+	for n, ((what, absent, want, count), idle) in enumerate(cases):
+		results = dict(seen[n * len(quick):(n + 1) * len(quick)])
+		got = judged(results)
+		found.append(("banks of RAM: %s, idle bus %s" % (what, idle), got[0] == want and (count in got[1] if count else not got[1]), got))
+		if absent == BANKS[2:] and idle is None:
+			got = judged({name: one for name, one in results.items() if name.startswith("sideways-ram-6")})
+			found.append(("banks of RAM: the other of the link's wasn't tested", got[0] == "----" and "Test Sideways RAM 7 too" in got[2] and not got[1], got))
+	return found
 
 
 def main() -> int:
@@ -126,6 +171,9 @@ def main() -> int:
 		board = Board(os.path.join(BOARDS, path))
 		programs = all_programs(board)
 		expect("%s: %d test ROMs" % (board.name, len(programs)), all(len(program.rom) == board.rom.size for program in programs))
+
+	for what, good, got in banks():
+		expect(what, good, str(got))
 
 	with tempfile.TemporaryDirectory() as folder:
 		stuck, ram = {"reset_exit_ns": "timeout"}, lambda **parts: prove.Fault("", Bent(**parts), {"RAM"})
@@ -144,6 +192,8 @@ def main() -> int:
 			# A Model B has a RAM chip for each bit, and two banks of them
 			((folder, "one RAM on top of the other", prove.Fault("", Bent(cpu_address=shorted(14, 15, 0)), None), 1, "WRONG       Low RAM", "WRONG       High RAM", "may be:\n  - the CPU's address bus", "A14 open or stuck", "out yet:\n  - IC61 to IC68: each chip"), {"on": "bbc-b"}),
 			((folder, "a bank of RAM that isn't there", prove.Fault("", Bent(absent=("High RAM",)), {"High RAM"}), 1, "PASS        Low RAM", "may be:\n  - what IC53 to IC60 share", "  - IC53 to IC60: each chip"), {"on": "bbc-b"}),
+			# RAM that a link can take away, with a ROM in its place
+			((folder, "a link for a socket with a ROM", in_socket, 3, "PASS        Sideways RAM 5", "NOT TESTED  Sideways RAM 6", "NOT TESTED  Sideways RAM 7", "right if LK19 is east", "2 of 4 found: Sideways RAM 4, Sideways RAM 5"), {"on": "master128"}),
 			((folder, "one RAM chip of eight", prove.Fault("", Bent(ram_chips=[("RAM", 0x08, lambda at: at & ~0x10 if at < 0x4000 else at)]), {"Low RAM"}), 1, "PASS        High RAM", "may be:\n  - IC64: the chip"), {"on": "bbc-b"})]
 		# Each in a process of its own, as they take a while
 		context = multiprocessing.get_context("fork")

@@ -280,7 +280,7 @@ VM.app = (function ()
 		box.replaceChildren(el("div", { class: "dialog-body" }, [
 			el("h2", { id: "machine-title", text: state.name }),
 			el("h3", { text: "RAM that is fitted" }),
-			el("p", { class: "hint", text: "Take the tick off what your machine doesn’t have, or it would look like a fault." }),
+			el("p", { class: "hint", text: "Take the tick off what your machine doesn’t have. If you aren’t sure, leave it on: the tests say which RAM answers." }),
 			el("div", {}, fitted),
 			...roms,
 			el("div", { class: "actions" }, [el("button", { type: "button", class: "btn primary", id: "machine-done", text: "Done", onclick: done })])]));
@@ -602,6 +602,7 @@ VM.app = (function ()
 				v.places.length > 0 && v.conflict && el("p", { class: "hint", text: "To look for a bus conflict: with the power off, take out a chip or card that the test doesn’t need, and test again. If the fault is gone, suspect that one or what selects it." }),
 				v.places.length > 0 && v.test && !(state.probe && !state.probe.subject) && el("button", { type: "button", class: "btn", id: "btn-points", text: "Show the points to probe", onclick: () => ask("points", "") }),
 				state.fault && el("div", { class: "card" }, [el("div", { class: "eyebrow", text: "THE FAULT WAS" }), el("p", { text: state.fault })]),
+				v.ram && el("p", { text: v.ram + "." }),
 				v.never.length > 0 && el("p", { class: "hint", text: "Never tested: " + v.never.join("; ") + "." }),
 				el("button", { type: "button", class: "btn", id: "btn-report", text: "Save a report…", onclick: function ()
 				{

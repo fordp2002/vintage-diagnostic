@@ -39,6 +39,7 @@ class Item:
 	every: int = 1											# CPU cycles for each count
 	type: str = ""										# the chip's type, if probe.py knows its pins
 	select_pin: str = ""								# or where its select is, that is low for it
+	absent_if: str = ""								# RAM that need not be there: when it isn't, in words
 
 	def chips_of(self, mask: int) -> list:
 		"""The chips that have any of these bits."""
@@ -227,6 +228,7 @@ class Board:
 		if kind == "ram":
 			item.memory = one.get("memory", item.name)
 			item.offset = number(one.get("offset", 0))
+			item.absent_if = one.get("absent_if", "")
 			if item.at & 0xFF or item.size & 0xFF:
 				raise BoardError("%s must begin and end at a page" % item.name)
 		elif kind == "rom":

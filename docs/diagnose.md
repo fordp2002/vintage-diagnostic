@@ -78,7 +78,7 @@ Add `--master` on a Master. When it says so, press the button of each joystick t
 | Option | Meaning |
 | --- | --- |
 | `make --image FILE` | What the board's other ROMs hold, to check them too. For a Master, its whole 128 KB MegaROM |
-| `make --without NAME` | RAM that isn't fitted, by its name in the board's file: `--without "Sideways RAM 6"`. Can be given more than once |
+| `make --without NAME` | RAM that isn't fitted, by its name in the board's file: `--without "Sideways RAM 6"`. Can be given more than once. If you aren't sure, leave it out: `check` says which RAM answers |
 | `record --master` | The board is a Master 128, with two One ROMs |
 | `record --test NAME` | Only this test, again if it was done before. `tools/diagnose.py tests test1` lists them |
 | `keys --master`, `sticks --master` | The same, for the keyboard and the joysticks |
@@ -211,6 +211,7 @@ Copy `diagnose/boards/simple6502.json` and change it. Give `make` its path. Addr
 | `roms` | Other ROMs, with `image_offset` in the file that you give with `--image` |
 | `if`, `select` | For what is there only sometimes: `"FE30&0F=04"` says when, and `"FE30=04"` is the store that makes it so |
 | `memory`, `offset` | For pieces of RAM that are in the same chips: a name for the chips, and where in them the piece begins |
+| `absent_if` | For RAM that need not be there: when it isn't, in words, such as `LK19 is east`. **Pieces that come and go together need the same words.** If all of them keep nothing they are "not tested", and if only some do, that is a fault |
 | `parts` | What a KiCad board calls the chips, if not by the names here: `{"the CPU": "U1"}` |
 | `pcb` | The KiCad board that comes with the machine, from this file's folder |
 | `type` | The chip's type, if it is a `6522`, `6845` or `1770`: `probe` then knows its pins |
@@ -275,6 +276,7 @@ A round can have more than one part, for a converter that does one channel at a 
 | The Master's test ROMs | In the jsbeeb emulator: every load and store as expected, but for two CRTC registers that jsbeeb doesn't read back |
 | Finding faults | On simulated boards only: see [how](../diagnose/README.md#looking-for-missed-faults) |
 | A working board passes | A real Master 128, 30 December 2026: all 19 test ROMs, the last with the 120 stages of the long RAM test, in under 4 minutes. Then again with the One ROM that records moved to IC27, so that sideways RAM 6 and 7 are there too: all 21 test ROMs, the keyboard and the joystick port, in under 5 minutes. All the RAM and chips in its file passed. ROMs 9 to 15 weren't tested that time, as no image was given |
+| RAM that need not be there | A real Master 128, 30 December 2026: all four banks of sideways RAM found. Banks that are missing, or have a ROM in their place, on simulated boards only |
 | `record` without `--master` | With a made-up board only |
 | `probe` | With a made-up board and scope. Its clock check also with 160 captures of a real Master's clock from a Hantek MSO5102D, all right. The loops never on a real board |
 | `record --test`, `probe --on` | With made-up boards only, but for `--test keyboard` and `--test joysticks`: see below |
