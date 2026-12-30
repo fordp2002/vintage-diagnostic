@@ -39,6 +39,8 @@ tools/diagnose.py check test1
 
 **This resets the Master, and everything in its memory is lost, sideways RAM too.** Save your work first. Use only a Master that gets to a prompt, as `record` looks for one.
 
+**The One ROM that records goes in socket IC27, which is ROM 8.** The other ROM sockets, IC37 and IC41, each take the place of 32 KB of sideways RAM, which then can't be tested.
+
 ```
 tools/diagnose.py make master128 test1 --image MEGAROM.rom
 tools/diagnose.py record test1 --master
@@ -272,11 +274,11 @@ A round can have more than one part, for a converter that does one channel at a 
 | The CPU's cycles | 449 bytes of a recording from a real Master 128, all right |
 | The Master's test ROMs | In the jsbeeb emulator: every load and store as expected, but for two CRTC registers that jsbeeb doesn't read back |
 | Finding faults | On simulated boards only: see [how](../diagnose/README.md#looking-for-missed-faults) |
-| A working board passes | A real Master 128, 30 December 2026: all 19 test ROMs, the last with the 120 stages of the long RAM test, in under 4 minutes. Since then the last part of the long RAM test stores &FF instead of &00, which has been tried on simulated boards only. Everything in its file passed but sideways RAM 6 and 7, which it doesn't have |
+| A working board passes | A real Master 128, 30 December 2026: all 19 test ROMs, the last with the 120 stages of the long RAM test, in under 4 minutes. Then again with the One ROM that records moved to IC27, so that sideways RAM 6 and 7 are there too: all 21 test ROMs, the keyboard and the joystick port, in under 5 minutes. All the RAM and chips in its file passed. ROMs 9 to 15 weren't tested that time, as no image was given |
 | `record` without `--master` | With a made-up board only |
 | `probe` | With a made-up board and scope. Its clock check also with 160 captures of a real Master's clock from a Hantek MSO5102D, all right. The loops never on a real board |
 | `record --test`, `probe --on` | With made-up boards only, but for `--test keyboard` and `--test joysticks`: see below |
 | The joysticks | With made-up joysticks, and the real code in the jsbeeb emulator, for a Model B and a Master: each channel and button was read right. On a real, working Master 128, 30 December 2026: `record --test joysticks` passed with nobody touching the port, and moving a joystick worked. Never on a real Model B |
 | A keyboard that isn't an Acorn's, and joysticks with switches | A made-up one only, read as on a Commodore 64. Never on a real one |
-| The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. On a real Master 128, 30 December 2026, in the window: the keys worked, BREAK wasn't pressed. `record --test keyboard` passed there too, and the Master's settings were as before. That was before the test was put in assembler. It still puts the same bytes on the bus, but for the address in one JMP. `keys` never on a real machine |
+| The keyboard | With made-up keyboards, and its real code in the jsbeeb emulator, for a Model B and a Master: each key was seen, and only that one. On a real Master 128, 30 December 2026, in the window: every key and BREAK passed. `record` passed there too, with nobody touching it. `keys`, on the command line, never on a real machine |
 | `simple6502` and `bbc-b` | Never on a real one |
