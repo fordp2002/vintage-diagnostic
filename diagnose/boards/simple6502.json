@@ -1,0 +1,20 @@
+{
+	"about": "An example to copy for a new board: a 65C02 at 1 MHz with 16 KB of RAM, a 6522 VIA and a 32 KB ROM, as in Ben Eater's well-known breadboard computer. Nothing here has been tried on a real one.",
+	"name": "Simple 65C02 board",
+	"cpu": "65C02",
+	"clock_mhz": 1,
+	"rom": {"at": "8000", "size": "8000", "select_pin": "pin 20, CE"},
+	"parts": {"the CPU": "U1", "the RAM": "U2", "the ROM": "U3", "the VIA": "U4"},
+	"setup": ["600E=7F"],
+	"registers": [
+		{"name": "VIA latch low", "chip": "the VIA", "type": "6522", "at": "6006"},
+		{"name": "VIA latch high", "chip": "the VIA", "type": "6522", "at": "6007"}
+	],
+	"timers": [
+		{"name": "VIA timer", "chip": "the VIA, or its clock", "low": "6004", "high": "6005"}
+	],
+	"ram": [
+		{"name": "RAM", "at": "0000", "size": "4000", "chip": "the RAM"}
+	],
+	"not_tested": ["the VIA's ports"]
+}

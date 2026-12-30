@@ -1,0 +1,9 @@
+# What the window needs
+app/.venv/
+__pycache__/
+# Recordings hold what a machine ran, so parts of its ROMs
+*.bin
+*.rom
+*.phi2
+*.img
+captures/

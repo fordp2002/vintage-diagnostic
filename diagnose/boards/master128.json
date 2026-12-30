@@ -1,0 +1,59 @@
+{
+	"about": "BBC Master 128. The test takes the place of the MOS: the first 16 KB of the MegaROM, IC24, which has data lines of its own, so a second One ROM in an ordinary ROM socket records. Chips are from Acorn's circuit diagram 0143,000 issue C. The registers, slow addresses and the disc controller's delay were measured on a real one.",
+	"name": "BBC Master 128",
+	"cpu": "65C02",
+	"cpu_chip": "IC14",
+	"clock_mhz": 2,
+	"rom": {"name": "MegaROM", "at": "C000", "size": "4000", "code_at": "E000", "chip": "IC24", "lines": "RD%d from the MegaROM, IC24, to the memory controller, IC20"},
+	"hidden": [["FC00", "FEFF"]],
+	"slow": [
+		{"from": "FC00", "to": "FE1F"},
+		{"from": "FE24", "to": "FE27", "only": "write"},
+		{"from": "FE28", "to": "FE2B"},
+		{"from": "FE40", "to": "FE9F"}
+	],
+	"setup": [
+		"FE4E=7F", "FE6E=7F", "FE08=03", "FE20=12",
+		"FE00=00", "FE01=3F", "FE00=01", "FE01=28", "FE00=02", "FE01=33", "FE00=03", "FE01=24",
+		"FE00=04", "FE01=1E", "FE00=05", "FE01=02", "FE00=06", "FE01=19", "FE00=07", "FE01=1B",
+		"FE00=08", "FE01=93", "FE00=09", "FE01=12", "FE00=0C", "FE01=28", "FE00=0D", "FE01=00",
+		"FE24=00", "FE24=04"
+	],
+	"normal": ["FE34=00", "FE30=00"],
+	"registers": [
+		{"name": "ROM select", "chip": "IC20", "at": "FE30", "mask": "8F", "values": ["01", "02", "04", "08", "80", "0F"]},
+		{"name": "ACCCON", "chip": "IC20", "at": "FE34", "mask": "3F", "values": ["01", "02", "04", "08", "10", "20", "00"]},
+		{"name": "System VIA latch low", "chip": "IC8", "type": "6522", "at": "FE46", "bus": "BD0-BD7, from IC21"},
+		{"name": "System VIA latch high", "chip": "IC8", "type": "6522", "at": "FE47", "bus": "BD0-BD7, from IC21"},
+		{"name": "User VIA latch low", "chip": "IC6", "type": "6522", "at": "FE66", "bus": "BD0-BD7, from IC21"},
+		{"name": "User VIA latch high", "chip": "IC6", "type": "6522", "at": "FE67", "bus": "BD0-BD7, from IC21"},
+		{"name": "CRTC register 14", "chip": "IC22", "type": "6845", "at": "FE01", "mask": "3F", "if": ["FE00=0E"], "select": ["FE00=0E"], "bus": "BD0-BD7, from IC21"},
+		{"name": "CRTC register 15", "chip": "IC22", "type": "6845", "at": "FE01", "if": ["FE00=0F"], "select": ["FE00=0F"], "bus": "BD0-BD7, from IC21"},
+		{"name": "Disc controller track", "chip": "IC3", "type": "1770", "at": "FE29", "delay": 64, "bus": "BD0-BD7, from IC21"},
+		{"name": "Disc controller sector", "chip": "IC3", "type": "1770", "at": "FE2A", "delay": 64, "bus": "BD0-BD7, from IC21"}
+	],
+	"timers": [
+		{"name": "1 MHz clock", "chip": "the 1MHzE clock at IC6 pin 25, or IC6", "low": "FE64", "high": "FE65", "every": 2}
+	],
+	"ram": [
+		{"name": "HAZEL", "at": "C000", "size": "2000", "memory": "main memory", "offset": "9000", "if": ["FE34&08=08"], "select": ["FE34=08"], "chips": {"0-3": "IC23", "4-7": "IC17"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "ANDY", "at": "8000", "size": "1000", "memory": "main memory", "offset": "8000", "if": ["FE30&80=80"], "select": ["FE30=80"], "chips": {"0-3": "IC23", "4-7": "IC17"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Shadow RAM", "at": "3000", "size": "5000", "memory": "main memory", "offset": "B000", "if": ["FE34&04=04"], "select": ["FE34=04"], "chips": {"0-3": "IC23", "4-7": "IC17"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Main RAM", "at": "0000", "size": "8000", "memory": "main memory", "chips": {"0-3": "IC23", "4-7": "IC17"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Sideways RAM 4", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "0000", "if": ["FE30&0F=04"], "select": ["FE30=04"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Sideways RAM 5", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "4000", "if": ["FE30&0F=05"], "select": ["FE30=05"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Sideways RAM 6", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "8000", "if": ["FE30&0F=06"], "select": ["FE30=06"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"},
+		{"name": "Sideways RAM 7", "at": "8000", "size": "4000", "memory": "sideways RAM", "offset": "C000", "if": ["FE30&0F=07"], "select": ["FE30=07"], "chips": {"0-3": "IC26", "4-7": "IC18"}, "bus": "CD0-CD7, from IC20"}
+	],
+	"roms": [
+		{"name": "ROM 9", "at": "8000", "size": "4000", "image_offset": "4000", "if": ["FE30&8F=09"], "select": ["FE30=09"], "chip": "IC24"},
+		{"name": "ROM 10", "at": "8000", "size": "4000", "image_offset": "8000", "if": ["FE30&8F=0A"], "select": ["FE30=0A"], "chip": "IC24"},
+		{"name": "ROM 11", "at": "8000", "size": "4000", "image_offset": "C000", "if": ["FE30&8F=0B"], "select": ["FE30=0B"], "chip": "IC24"},
+		{"name": "ROM 12", "at": "8000", "size": "4000", "image_offset": "10000", "if": ["FE30&8F=0C"], "select": ["FE30=0C"], "chip": "IC24"},
+		{"name": "ROM 13", "at": "8000", "size": "4000", "image_offset": "14000", "if": ["FE30&8F=0D"], "select": ["FE30=0D"], "chip": "IC24"},
+		{"name": "ROM 14", "at": "8000", "size": "4000", "image_offset": "18000", "if": ["FE30&8F=0E"], "select": ["FE30=0E"], "chip": "IC24"},
+		{"name": "ROM 15", "at": "8000", "size": "4000", "image_offset": "1C000", "if": ["FE30&8F=0F"], "select": ["FE30=0F"], "chip": "IC24"}
+	],
+	"irq": "IC8, IC6, the ACIA, the Tube, or a cartridge or card. Unplug those first",
+	"not_tested": ["the keyboard, video, sound, clock and CMOS RAM", "the serial, analogue, printer and user ports", "the Tube and cartridges", "reading a disc"]
+}

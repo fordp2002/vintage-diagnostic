@@ -1,0 +1,30 @@
+{
+	"about": "BBC Model B. The test takes the place of the MOS ROM, IC51. The CPU's clock is stretched for a 1 MHz device, so that is still one cycle to the recorder, and nothing is listed as slow. Which chip is which is from the KiCad board of issue 3 at codeberg.org/turmoni/bbc_micro_kicad: another issue may differ. Not tried on a real one.",
+	"name": "BBC Model B",
+	"cpu": "6502",
+	"cpu_chip": "IC1",
+	"clock_mhz": 2,
+	"rom": {"name": "MOS ROM", "at": "C000", "size": "4000", "chip": "IC51", "select_pin": "pin 20, CS"},
+	"stretched": [["FC00", "FDFF"], ["FE00", "FE1F"], ["FE40", "FE7F"], ["FEC0", "FEDF"]],
+	"hidden": [["FC00", "FEFF"]],
+	"setup": [
+		"FE4E=7F", "FE6E=7F", "FE08=03", "FE20=9C",
+		"FE00=00", "FE01=7F", "FE00=01", "FE01=50", "FE00=02", "FE01=62", "FE00=03", "FE01=28",
+		"FE00=04", "FE01=26", "FE00=05", "FE01=00", "FE00=06", "FE01=20", "FE00=07", "FE01=22",
+		"FE00=08", "FE01=01", "FE00=09", "FE01=07", "FE00=0C", "FE01=06", "FE00=0D", "FE01=00"
+	],
+	"registers": [
+		{"name": "System VIA latch low", "chip": "IC3", "type": "6522", "at": "FE46"},
+		{"name": "System VIA latch high", "chip": "IC3", "type": "6522", "at": "FE47"},
+		{"name": "User VIA latch low", "chip": "IC69", "type": "6522", "at": "FE66"},
+		{"name": "User VIA latch high", "chip": "IC69", "type": "6522", "at": "FE67"},
+		{"name": "CRTC register 14", "chip": "IC2", "type": "6845", "at": "FE01", "mask": "3F", "if": ["FE00=0E"], "select": ["FE00=0E"]},
+		{"name": "CRTC register 15", "chip": "IC2", "type": "6845", "at": "FE01", "if": ["FE00=0F"], "select": ["FE00=0F"]}
+	],
+	"ram": [
+		{"name": "Low RAM", "at": "0000", "size": "4000", "memory": "RAM", "offset": "0000", "bus": "RD0-RD7, from IC14", "chips": {"0": "IC61", "1": "IC62", "2": "IC63", "3": "IC64", "4": "IC65", "5": "IC66", "6": "IC67", "7": "IC68"}},
+		{"name": "High RAM", "at": "4000", "size": "4000", "memory": "RAM", "offset": "4000", "bus": "RD0-RD7, from IC14", "chips": {"0": "IC53", "1": "IC54", "2": "IC55", "3": "IC56", "4": "IC57", "5": "IC58", "6": "IC59", "7": "IC60"}}
+	],
+	"irq": "IC3, IC69, IC4, the Tube, or the 1 MHz bus. Unplug what is on those two first",
+	"not_tested": ["the sideways ROMs", "the VIAs' timers", "the keyboard, video, sound, serial, analogue, printer and user ports", "the Tube and 1 MHz bus", "the disc controller"]
+}
