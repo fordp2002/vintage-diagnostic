@@ -52,6 +52,28 @@ p
 	background: var(--panel);
 }
 
+/* Starts, finishes and stops the tests. It stays in sight when the list is scrolled */
+#go
+{
+	position: sticky;
+	top: -12px;
+	z-index: 1;
+	display: flex;
+	gap: 8px;
+	margin: -12px -8px 8px;
+	padding: 12px 12px 10px;
+	border-bottom: 1px solid var(--line);
+	background: var(--panel);
+}
+
+#go .btn
+{
+	flex: 1 1 auto;
+	min-height: 36px;
+	padding: 0 10px;
+	white-space: nowrap;
+}
+
 .sidebar .eyebrow
 {
 	padding: 4px 8px 8px;
@@ -148,16 +170,102 @@ p
 .mark.running
 {
 	border-color: var(--amber);
-	border-right-color: transparent;
-	animation: turn 0.9s linear infinite;
+	background: var(--amber);
+	animation: glow 0.8s ease-in-out infinite alternate;
 }
 
-@keyframes turn
+@keyframes glow
 {
 	to
 	{
-		transform: rotate(360deg);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 30%, transparent);
 	}
+}
+
+.key.wanted
+{
+	border-color: var(--amber);
+	box-shadow: 0 0 0 2px var(--amber);
+}
+
+/* Wait, while a test is set up or ended */
+.holding
+{
+	display: flex;
+	align-items: center;
+	gap: 20px;
+	padding: 22px 24px;
+}
+
+.holding .btn
+{
+	margin-top: 12px;
+}
+
+.hourglass
+{
+	flex: 0 0 44px;
+	color: var(--amber);
+	animation: turnover 2.4s ease-in-out infinite;
+}
+
+@keyframes turnover
+{
+	0%, 60%
+	{
+		transform: rotate(0deg);
+	}
+
+	90%, 100%
+	{
+		transform: rotate(180deg);
+	}
+}
+
+/* All of the test that is shown has passed */
+.stage
+{
+	transition: background-color 0.3s;
+}
+
+.stage.passed
+{
+	background: color-mix(in srgb, var(--green) 22%, var(--bg));
+}
+
+.passcard
+{
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-bottom: 16px;
+	padding: 12px 18px;
+	border-radius: 8px;
+	background: var(--green);
+	color: #06251B;
+}
+
+.passcard strong
+{
+	font-size: 22px;
+}
+
+.passcard .tick
+{
+	font-size: 34px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.passcard p
+{
+	margin: 0;
+	color: inherit;
+}
+
+.running-text
+{
+	color: var(--amber) !important;
 }
 
 .pass-text

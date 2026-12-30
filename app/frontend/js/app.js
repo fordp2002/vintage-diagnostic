@@ -19,6 +19,7 @@ VM.app = (function ()
 	const warned = {};               // machines whose owner has been told what a test does to them
 	let held = null;                 // what lets go of the made-up key or button that the mouse holds down
 	let dragged = null;              // the made-up joystick that the mouse moves
+	let holding = null;              // the timer until the hourglass is shown
 	const drawn = {};                // what each part was last drawn from
 
 	function api()
@@ -120,7 +121,7 @@ VM.app = (function ()
 		{
 			// It has finished: show the first that went wrong
 			followed = "";
-			chosen = (state.tests.find((one) => one.status === "wrong") || test()).key;
+			chosen = (!(state.verdict && state.verdict.test) && state.tests.find((one) => one.status === "wrong") || test()).key;
 		}
 		if (!state.tests.some((one) => one.key === chosen))
 		{
@@ -131,6 +132,7 @@ VM.app = (function ()
 		drawStage();
 		drawProbe();
 		drawFindings();
+		drawHold();
 		const missing = state.shown && state.missing.length > 0 ? "Not on the KiCad board: " + state.missing.join(", ") : "";
 		part("status", [state.message, missing], () => el("span", { text: state.message.error ? missing : state.message.text || missing }));
 		part("progress", state.progress, () => el("span", { text: state.progress }));
@@ -146,6 +148,36 @@ VM.app = (function ()
 			} });
 			return el("label", { class: "check", title: state.log ? "Each test writes a text file in " + state.log : "Write a text file for each test, in a folder that you choose" }, [tick, "Keep a log"]);
 		});
+	}
+
+	// The hourglass. What takes less than a quarter of a second doesn't show it, so it doesn't flash.
+	const holdBox = document.getElementById("dlg-hold");
+	holdBox.addEventListener("cancel", (event) => event.preventDefault());
+
+	function drawHold()
+	{
+		const canStop = !state.closing && (state.switching || state.hold === "Setting up the test" && !state.stopping);
+		part("hold", [state.hold, state.closing, canStop, state.real], () => [
+			el("h2", { id: "hold-title", text: (state.closing ? "Closing" : state.hold) + "…" }),
+			el("p", { text: state.closing ? "The window closes by itself when the machine is as it was." : state.real ? "Please wait, and leave the machine alone." : "Please wait." }),
+			canStop && el("button", { type: "button", class: "btn", id: "hold-stop", text: "Stop", onclick: () => ask("stop") })]);
+		if (!state.hold)
+		{
+			clearTimeout(holding);
+			holding = null;
+			holdBox.close();
+		}
+		else if (!holdBox.open && holding === null)
+		{
+			holding = setTimeout(function ()
+			{
+				holding = null;
+				if (state.hold && !holdBox.open)
+				{
+					holdBox.showModal();
+				}
+			}, 250);
+		}
 	}
 
 	// ------------------------------------------------------------ the top bar
@@ -194,13 +226,19 @@ VM.app = (function ()
 			}
 		} }));
 		const manual = state.mode === "manual";
-		part("go", [state.busy, state.looping, state.stopping, manual, test().able, state.left], function ()
+		const byHand = state.hands.includes(state.busy);
+		const seen = byHand && allSeen(state.busy);
+		const again = manual && !!test().status;
+		const ready = state.busy === "keys" ? state.keyboard.ready : state.busy === "sticks" && state.sticks.ready;
+		part("go", [state.busy, state.looping, state.stopping, manual, test().able, state.left, seen, again, ready], function ()
 		{
-			if (state.busy === "tests" || state.hands.includes(state.busy) || state.looping)
+			if (state.busy === "tests" || byHand || state.looping)
 			{
-				return el("button", { type: "button", class: "btn danger", id: "btn-stop", disabled: state.stopping, text: state.stopping ? "Stopping…" : state.looping ? "Stop the loop" : "Stop", onclick: () => ask("stop") });
+				return [
+					byHand && el("button", { type: "button", class: "btn primary", id: "btn-done", disabled: state.stopping || !ready, text: seen ? "Finish" : state.busy === "keys" ? "I’ve pressed them all" : "I’ve moved them all", title: "What wasn’t seen counts as not working", onclick: () => ask("finish_hand") }),
+					el("button", { type: "button", class: "btn danger", id: "btn-stop", disabled: state.stopping, text: state.stopping ? "Stopping…" : state.looping ? "Stop the loop" : "Stop", onclick: () => ask("stop") })];
 			}
-			return el("button", { type: "button", class: "btn primary", id: "btn-start", disabled: !free || state.left || manual && !test().able, text: manual ? "Do this test" : "Test it all", onclick: function ()
+			return el("button", { type: "button", class: "btn primary", id: "btn-start", disabled: !free || state.left || manual && !test().able, text: again ? "Do this test again" : manual ? "Do this test" : "Test it all", onclick: function ()
 			{
 				warnedFirst(() => ask("start", manual ? test().key : ""));
 			} });
@@ -251,14 +289,31 @@ VM.app = (function ()
 
 	// ------------------------------------------------------------ the tests
 
+	// Once a test was started, a click goes straight on with another, until Stop. One that has a result is only shown, or that would be lost.
+	function startsAtOnce(one)
+	{
+		return state.going && state.mode === "manual" && !one.status && one.able && !state.looping && !state.left;
+	}
+
 	function drawTests()
 	{
-		part("tests", [state.tests.map((one) => [one.key, one.name, one.status]), chosen], () => [
-			el("div", { class: "eyebrow", text: "TESTS" }),
+		const click = state.tests.some(startsAtOnce) && (!state.busy || state.hands.includes(state.busy) && allSeen(state.busy));
+		part("tests", [state.tests.map((one) => [one.key, one.name, one.status]), chosen, click], () => [
+			el("div", { class: "eyebrow", text: click ? "TESTS: CLICK ONE TO START IT" : "TESTS" }),
 			...state.tests.map((one) => el("button", { type: "button", class: "test", "data-key": one.key, "aria-current": String(one.key === chosen), onclick: function ()
 			{
 				chosen = one.key;
 				draw();
+				const complete = state.hands.includes(state.busy) && state.busy !== one.key && !state.stopping && allSeen(state.busy);
+				if (startsAtOnce(one) && (complete || !state.busy))
+				{
+					ask("switch_to", one.key);
+					return;
+				}
+				if (complete)
+				{
+					ask("finish_hand");     // nothing is left to do in that one
+				}
 				ask("look", "test", one.key);
 			} }, [
 				el("span", { class: "mark " + one.status }),
@@ -283,6 +338,11 @@ VM.app = (function ()
 			state.left && el("div", {}, el("button", { type: "button", class: "btn primary", text: "Put it back", onclick: () => ask("put_back") }))]));
 		const one = test();
 		const manual = state.mode === "manual";
+		const passed = passOf(one);
+		document.getElementById("stage").classList.toggle("passed", !!passed);
+		part("passed", passed, () => passed && el("div", { class: "passcard", role: "status" }, [
+			el("span", { class: "tick", "aria-hidden": "true", text: "✓" }),
+			el("div", {}, [el("strong", { text: passed[0] }), el("p", { text: passed[1] })])]));
 		part("test", [one, manual, resting(), state.probe && state.probe.subject, state.hands.includes(one.key) && [state.keyboard, state.sticks, state.busy, state.stopping, state.real, state.left]], function ()
 		{
 			if (one.key === "keys")
@@ -306,6 +366,23 @@ VM.app = (function ()
 		});
 	}
 
+	// Was everything that a person uses in this test seen to work?
+	function allSeen(key)
+	{
+		return key === "keys" ? state.keyboard.good.length === state.keyboard.all : key === "sticks" && state.sticks.sticks.every((stick) => stick.done);
+	}
+
+	// What to say if all of this test has passed, or null. What a person uses has passed as soon as all of it was seen to work.
+	function passOf(one)
+	{
+		const all = { keys: "Every key works", sticks: "Every joystick works" }[one.key];
+		if (one.status === "pass")
+		{
+			return ["Passed", all ? all + "." : "All of this test was done, and nothing was wrong."];
+		}
+		return state.busy === one.key && allSeen(one.key) ? [all, "Press Finish, or click another test."] : null;
+	}
+
 	// ------------------------------------------------------------ each key of the keyboard
 
 	function letGo()
@@ -317,7 +394,14 @@ VM.app = (function ()
 		}
 	}
 
-	function keyOf(key, k, able)
+	// The keys that are left, once they are so few that they can be named
+	function few(k)
+	{
+		const left = k.rows.flat().filter((key) => key.name && !k.good.includes(key.number));
+		return left.length <= 6 ? left : [];
+	}
+
+	function keyOf(key, k, on, able)
 	{
 		// Every row is as wide, so that the keys stand as they do on the machine
 		const share = 100 * key.width / k.rows[0].reduce((sum, one) => sum + one.width, 0);
@@ -326,8 +410,8 @@ VM.app = (function ()
 			return el("span", { style: "flex: 0 0 " + share + "%" });
 		}
 		const is = (list) => list.includes(key.number);
-		const look = is(k.down) ? "down" : is(k.good) ? "good" : is(k.tied) ? "tied" : is(k.half) ? "half" : k.judged && key.number !== k.reset ? "dead" : "";
-		const words = { down: "down", good: "works", tied: "came with another", half: "seen once, and there are two", dead: "not seen" }[look] || "not pressed yet";
+		const look = is(k.down) ? "down" : is(k.good) ? "good" : is(k.tied) ? "tied" : is(k.half) ? "half" : on && few(k).includes(key) ? "wanted" : k.judged && key.number !== k.reset ? "dead" : "";
+		const words = { down: "down", good: "works", tied: "came with another", half: "seen once, and there are two", dead: "not seen", wanted: "still to be pressed" }[look] || "not pressed yet";
 		return el("span", { class: "key " + look + (able ? " able" : "") + (key.width === 1 && /\w{6}/.test(key.name) ? " long" : ""), "data-number": key.number, title: key.name + ": " + words, style: "flex: 0 0 calc(" + share + "% - 4px)", text: key.name.replace("KP ", ""), onpointerdown: function (event)
 		{
 			if (able)
@@ -347,15 +431,14 @@ VM.app = (function ()
 		const names = k.rows.flat().filter((key) => key.name);
 		const left = k.all - k.good.length;
 		const reset = (names.find((key) => key.number === k.reset) || {}).name;
+		const last = [...new Set(few(k).map((key) => key.name.replace(/^KP (.+)/, "$1 on the keypad")))];
 		const twice = [...new Set(names.filter((key, n) => names.findIndex((other) => other.number === key.number) !== n).map((key) => key.name))];
 		return el("div", { class: "stack" }, [
 			el("div", {}, [el("h1", { text: one.name }), el("p", { class: "muted", text: one.about })]),
+			!on && state.mode !== "manual" && el("p", { text: "This one needs you, so “Test it all” leaves it out. Choose Manual at the top to do it." }),
 			el("p", { id: "keys-say", role: "status", text: !on ? (one.lines.length ? k.good.length + " of " + k.all + " keys work." : "Press each key until it is green." + (twice.length ? " There are two " + twice.join(" and two ") + " keys that look the same to the computer, so press both." : "") + (reset ? " " + reset + " is best last. It is safe to press: the machine’s memory was already lost when the test began." : ""))
-				: !k.ready ? "Starting… Don’t press a key yet." : left === 1 && !k.good.includes(k.reset) ? "Only " + reset + " is left. It is safe to press: it only starts this test program again." : left ? left + " of " + k.all + " to go. " + (state.real ? "Press the keys of the machine, one at a time." : "Click the keys below, one at a time.") : "Every key works." }),
-			el("div", { class: "keys", role: "img", "aria-label": k.good.length + " of " + k.all + " keys work, of " + names.length }, k.rows.map((row) => el("div", { class: "keyrow" }, row.map((key) => keyOf(key, k, on && k.ready && !state.real))))),
-			el("div", { class: "row" }, [
-				!on && el("button", { type: "button", class: "btn primary", id: "btn-keys", disabled: !resting() || state.left, text: one.lines.length ? "Start again" : "Start", onclick: () => warnedFirst(() => ask("start", "keys")) }),
-				on && el("button", { type: "button", class: "btn primary", id: "btn-keys-done", disabled: state.stopping || !k.ready, text: left ? "I’ve pressed them all" : "Finish", title: "Keys that weren’t seen don’t work", onclick: () => ask("finish_hand") })]),
+				: !k.ready ? "Starting… Don’t press a key yet." : left === 1 && !k.good.includes(k.reset) ? "Only " + reset + " is left. It is safe to press: it only starts this test program again." : left ? (last.length ? "Still to press: " + last.join(" · ") + " – " : left + " of " + k.all + " to go. ") + (state.real ? "Press the keys of the machine, one at a time." : "Click the keys below, one at a time.") : "Every key works." }),
+			el("div", { class: "keys", role: "img", "aria-label": k.good.length + " of " + k.all + " keys work, of " + names.length }, k.rows.map((row) => el("div", { class: "keyrow" }, row.map((key) => keyOf(key, k, on, on && k.ready && !state.real))))),
 			one.lines.length > 0 && el("div", { class: "card" }, one.lines.map(lineOf))]);
 	}
 
@@ -429,13 +512,11 @@ VM.app = (function ()
 		const on = state.busy === "sticks";
 		return el("div", { class: "stack" }, [
 			el("div", {}, [el("h1", { text: one.name }), el("p", { class: "muted", text: one.about })]),
+			!on && state.mode !== "manual" && el("p", { text: "This one needs you, so “Test it all” leaves it out. Choose Manual at the top to do it." }),
 			el("p", { id: "sticks-say", role: "status", text: !on ? (one.lines.length ? "" : "Plug in the joysticks first, with the machine’s power off.")
 				: !s.ready ? "Starting…" : s.sticks.every((stick) => stick.done) ? "Everything works." : "For each joystick that is plugged in: press its buttons, then move it right round its edge." + (state.real ? "" : " Here, drag in the square and click the buttons.") }),
 			el("div", { class: "sticks" }, s.sticks.map((stick, n) => stickOf(stick, n, on && s.ready && !state.real))),
 			el("p", { class: "muted small", text: "One whose buttons were never seen counts as not plugged in: a socket with nothing in it can look like a joystick that moves." }),
-			el("div", { class: "row" }, [
-				!on && el("button", { type: "button", class: "btn primary", id: "btn-sticks", disabled: !resting() || state.left, text: one.lines.length ? "Start again" : "Start", onclick: () => warnedFirst(() => ask("start", "sticks")) }),
-				on && el("button", { type: "button", class: "btn primary", id: "btn-sticks-done", disabled: state.stopping || !s.ready, text: "I’ve moved them all", onclick: () => ask("finish_hand") })]),
 			one.lines.length > 0 && el("div", { class: "card" }, one.lines.map(lineOf))]);
 	}
 

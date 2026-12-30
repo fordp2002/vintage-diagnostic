@@ -18,18 +18,22 @@ Or run the task **Vintage Diagnostic: open** in VS Code. The first time, it fetc
 
 1. Choose the machine. **Another, from a file** takes [a file that you wrote](diagnose.md#a-file-for-your-board).
 2. Press **Set up** and take the tick off any RAM that your machine doesn't have.
-3. Press **Test it all**.
+3. Press **Test it all**, above the list of tests on the left. All tests are started, finished and stopped there.
 
 It says what a test does to the machine before the first one. **Everything in the machine's memory is lost.**
 
-The tests run in order, and the list on the left shows how each went. The right side says what that means, and where the fault may be.
+The tests run in order, and the light beside each shows how it is going: empty before it is done, orange while it runs, then green for a pass or red for a fault. A grey ring with **Not tested** means that some of it couldn't be judged. The lights aren't buttons: click a test's name to choose it.
+
+While a test is set up or ended, or you switch to another, an hourglass says so. If you close the window during a test it says so too, and the window closes by itself when the machine is as it was.
+
+When all of the test that you look at has passed, the middle of the window turns green and says so. For the keyboard and the joysticks that is as soon as the last of them was seen to work. The right side says what that means, and where the fault may be.
 
 ## Automatic and manual
 
 | Mode | What it does |
 | --- | --- |
 | Automatic | All the tests. If RESET, the clock or the ROM is wrong it stops there, as all the rest depends on them |
-| Manual | The test that you choose, as often as you like. It can also show the points to probe for any chip, ROM or RAM, with or without a fault |
+| Manual | The test that you choose, as often as you like. After the first, click another that hasn't been done and it starts at once. After **Stop**, press **Do this test** again. It can also show the points to probe for any chip, ROM or RAM, with or without a fault |
 
 A single test rules out less than all of them together. So for a fault that you can't place, use Automatic.
 
@@ -41,10 +45,10 @@ For a BBC Micro or Master. The machine's own screen and sound needn't work: you 
 
 **Keyboard, every key** needs you, so it is in Manual only:
 
-1. Choose it, and press **Start**.
+1. Choose it, and press **Do this test**.
 2. Wait until it says so, then press each key of the machine once, by itself. A key that works turns green.
 3. Press both SHIFT keys, as the computer can't tell one from the other. Press BREAK last. It is safe: nothing is left in the memory to lose, and it only starts the test program again.
-4. If some don't turn green, try them again. Then press **I've pressed them all**.
+4. If some don't turn green, try them again. The last few are named, and have an orange edge. Then press **I've pressed them all**. If every key is green, press **Finish** or click another test.
 
 The keys that weren't seen are now red, and the report says what they have in common, such as one line on the keyboard's board. **A key that you forgot is called dead too,** except BREAK, which is then "not tested". If you aren't sure, press **Stop**: then nothing is.
 
@@ -59,9 +63,9 @@ For a BBC Micro or Master, with analogue joysticks.
 **Joysticks, moved** needs you, so it is in Manual only:
 
 1. Plug in one joystick or two, with the machine's power off.
-2. Choose the test, and press **Start**.
+2. Choose the test, and press **Do this test**.
 3. Press the fire button, then move the joystick right round its edge. The dot shows where it is, and the amber part how far it has been. The whole square turns green when it has reached every edge.
-4. Press **I've moved them all**.
+4. Press **I've moved them all**. If both squares and all the buttons are green, press **Finish** or click another test.
 
 **A joystick whose fire button was never seen counts as not plugged in.** An empty socket can look like a joystick that moves, so the button is how the test knows. If the dot doesn't get to an edge, that is more often the joystick than the computer: try another one.
 

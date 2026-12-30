@@ -67,6 +67,11 @@ class Session:
 		self.looping = None			# (what puts the MOS back or None, the loop's checksum) while a loop runs
 		self.message = {"text": "", "error": False}
 		self.progress = ""
+		self.hold = ""					# why the user must wait, while a test is set up or ended
+		self.closing = False
+		self.going = False			# from one test to the next without Start, until Stop
+		self.switching = False		# from the click until the next test is set up
+		self.next = ""					# the test to go on with when this one has ended
 		self.current = ""				# the test that is running
 		self.view = None				# KiCad, with the board in it
 		self.viewing = False			# while it opens
@@ -134,6 +139,7 @@ class Session:
 		self.done = {}					# test's key: its Lines
 		self.verdict = None			# (test's key or "" for all, Lines, Places)
 		self.fault = None				# the made-up board's
+		self.hand_fault = None		# the made-up keyboard's or joysticks', in the last test of them
 		self.watches = {}				# by test's key: what was seen of the keyboard, or whatever a person used
 		self.finished = False		# was all of it done, as the person says?
 		self.pretend = None			# the made-up keyboard or joysticks, while they are tested
@@ -146,6 +152,7 @@ class Session:
 		"""Machine, mode, source, without or image."""
 		with self.lock:
 			self._idle()
+			self.going = False
 			before = json.dumps(self.settings)
 			if what == "without":
 				self._mine()["without"] = list(value)
@@ -196,6 +203,25 @@ class Session:
 			self.message = {"text": text, "error": error}
 			self.revision += 1
 
+	def _hold(self, text: str):
+		with self.lock:
+			self.hold = text
+			self._changed()
+
+	def _ready(self):
+		"""It is set up, so there is something to see. After Stop there won't be."""
+		with self.lock:
+			if self.hold and not self.stopping.is_set():
+				self.switching = False
+				self._hold("")
+
+	def _end_test(self, finish):
+		"""Finish puts the machine back, and can take some seconds."""
+		text = "Putting the machine back as it was" if self.is_master() and self.settings["source"] == REAL else ""
+		self._hold(text or "Finishing the test")
+		self._step(text)
+		finish()
+
 	def _idle(self):
 		if self.busy or self.looping:
 			raise diagnose.Problem("Stop what is running first")
@@ -227,13 +253,18 @@ class Session:
 				"name": self.board.name, "mode": self.settings["mode"], "source": self.settings["source"],
 				"master": self.is_master(), "real": real, "busy": self.busy, "stopping": self.stopping.is_set(),
 				"looping": bool(self.looping), "log": self.settings["log"], "message": self.message, "progress": self.progress,
+				"hold": "Switching test" if self.hold and self.switching else self.hold, "switching": self.switching, "closing": self.closing, "going": self.going,
 				"left": real and self.is_master() and not self.busy and not self.looping and os.path.exists(self._kept()),
 				"ram": [{"name": item.name, "fitted": item.name not in self._mine()["without"]} for item in self.board.items + self.board.without if item.kind == "ram"],
 				"pcb": os.path.basename(self._pcb()), "viewing": self.viewing, "shown": bool(self.view), "missing": self.missing,
 				"image": os.path.basename(self._mine()["image"]), "roms": any(item.kind == "rom" for item in self.board.items),
 				"tests": [self._test(test) for test in self.tests],
-				"verdict": self._verdict(), "fault": self.fault.name if self.fault and self.verdict else "",
+				"verdict": self._verdict(), "fault": self._fault().name if self._fault() and self.verdict else "",
 				"probe": self._probe(), "keyboard": self._keyboard(), "sticks": self._sticks(), "hands": [hand.person for hand in tests.hands(self.board)]}
+
+	def _fault(self):
+		"""The made-up fault of the test that is shown. A keyboard's is of another kind than a board's."""
+		return self.hand_fault if self.verdict and self.verdict[0] in self.watches else self.fault
 
 	def _keyboard(self):
 		"""What to draw of the keyboard."""
@@ -324,11 +355,18 @@ class Session:
 		with self.lock:
 			if self.stopping.is_set() and self.looping:
 				return False
-			self.busy = self.current = self.progress = ""
+			self.busy = self.current = self.progress = self.hold = ""
 			self.stopping.clear()
 			# What went wrong while the MOS was put back must stay in sight
 			if said[0] and not self.message["error"]:
 				self._say(*said)
+			key, self.next = self.next, ""
+			if self.message["error"]:
+				self.going = False
+			elif key and self.going and not self.closing:
+				self.start(key)		# still under the lock, so the hourglass stays
+			if not self.busy:
+				self.switching = False
 			self._changed()
 			return True
 
@@ -338,10 +376,14 @@ class Session:
 
 	def stop(self) -> dict:
 		with self.lock:
+			self.going, self.switching, self.next = False, False, ""
 			if self.busy:
 				self.stopping.set()
+				if self.busy != "scope":
+					self._hold("Stopping")
 				self._changed()
 			elif self.looping:
+				self._hold("Stopping the loop")
 				self._begin("loop", self._end_loop)
 			return self.state()
 
@@ -355,7 +397,7 @@ class Session:
 	def _connect(self) -> tuple:
 		"""(the recorder, what to call at the end)"""
 		if self.settings["source"] != REAL:
-			made_up = practice.MadeUp(self.board, self.programs, self.fault)
+			made_up = practice.MadeUp(self.board, self.programs, None if self.busy in self.watches else self.fault)
 			recorder = live.Recorder(made_up, None, made_up.clock, made_up.sleep)
 			recorder.before = self._look_for_stop
 			return recorder, lambda: None
@@ -408,6 +450,7 @@ class Session:
 		"""Do this test, or all of them."""
 		with self.lock:
 			self._idle()
+			self.going = bool(key)
 			if key:
 				if tests.find(self.tests, key).person:
 					return self.by_hand(key)
@@ -420,8 +463,20 @@ class Session:
 					self.fault = practice.a_fault(self.board)
 			else:
 				self.fault = None
+			self._hold("Setting up the test")
+			self.current = key or self.tests[0].key		# its light is on from the first moment
 			self._begin("tests", lambda: self._logged(key, lambda: self._run(key)))
 			return self.state()
+
+	def switch_to(self, key: str) -> dict:
+		"""Do this test next. One that a person is doing is finished first, and any other must have ended."""
+		with self.lock:
+			if self.busy in [hand.person for hand in tests.hands(self.board)] and not self.stopping.is_set():
+				self.next, self.switching = tests.find(self.tests, key).key, True
+				return self.finish_hand()
+			self._idle()
+			self.switching = True
+			return self.start(key)
 
 	def _logged(self, key: str, work) -> str:
 		"""Do this test, or all of them, and write the log if one is wanted, however it ends."""
@@ -450,8 +505,8 @@ class Session:
 				("Test", tests.find(self.tests, key).name if key else "All the tests"), ("Ended", ended)]
 			if self.message["error"]:
 				about.append(("Warning", self.message["text"]))
-			if self.fault:
-				about.append(("Fault", "%s (the made-up one)" % self.fault.name))
+			if self._fault():
+				about.append(("Fault", "%s (the made-up one)" % self._fault().name))
 			judged = bool(self.verdict) and self.verdict[0] == key
 			places = self.verdict[2] if judged else []
 			if judged and not key:
@@ -474,6 +529,7 @@ class Session:
 			said, names = [], [program.name for program in programs]
 
 			def say(text):
+				self._ready()
 				mine = next((test for test in some if text in test.programs), None)
 				if mine:
 					with self.lock:
@@ -496,6 +552,7 @@ class Session:
 				with self.lock:
 					self.current = hand.name
 					self._look(kicad.for_hand(self.board, hand))
+				self._ready()
 				self._step(hand.hands_off)
 				diagnose.record_hand(folder, self.board, recorder, hand)
 				lines = diagnose.hand_lines(folder, self.board, hand)
@@ -505,8 +562,8 @@ class Session:
 						self.verdict = (key, lines, [])
 					self._changed()
 		finally:
-			self._step("Putting the machine back as it was" if self.is_master() and self.settings["source"] == REAL else "")
-			finish()
+			self._end_test(finish)
+		self._hold("Working out what it means")
 		self._step("Working out what it means")
 		if not key:
 			self._finish(folder)
@@ -523,6 +580,8 @@ class Session:
 			self.done.pop(key, None)
 			self.watches[key] = hand.module.Watch(self.board)
 			self._look(kicad.for_hand(self.board, hand))
+			self._hold("Setting up the test")
+			self.current = key
 			self._begin(key, lambda: self._logged(key, lambda: self._watch(hand)))
 			return self.state()
 
@@ -532,6 +591,7 @@ class Session:
 			if self.busy in [hand.person for hand in tests.hands(self.board)]:
 				self.finished = True
 				self.stopping.set()
+				self._hold("Finishing the test")
 				self._changed()
 			return self.state()
 
@@ -578,6 +638,8 @@ class Session:
 				before = watch.rounds
 				if watch.feed(recorder.now(watch.plan.size)[0]) or not before and watch.rounds:
 					self._changed()
+				if watch.rounds:
+					self._ready()
 				if self.pretend:
 					with self.lock:
 						self.pretend.pressed -= gone
@@ -590,11 +652,10 @@ class Session:
 			pass
 		finally:
 			self.pretend = None
-			self._step("Putting the machine back as it was" if self.is_master() and self.settings["source"] == REAL else "")
-			finish()
+			self._end_test(finish)
 		with self.lock:
 			lines = watch.result(self.finished)
-			self.watches[key], self.fault = watch, fault
+			self.watches[key], self.hand_fault = watch, fault
 			self.done[key], self.verdict = lines, (key, lines, [])
 		return ""
 
@@ -690,6 +751,8 @@ class Session:
 			if self.busy or not self.steps:
 				return self.state()
 			self.seen = None
+			if not self.looping:
+				self._hold("Starting the loop")
 			self._begin("loop", self._start_loop)
 			return self.state()
 
@@ -812,11 +875,13 @@ class Session:
 		"""The MOS of a Master that was left without it, if this program was ended by force."""
 		with self.lock:
 			self._idle()
+			self._hold("Putting the machine back as it was")
 			self._begin("loop", lambda: self._connect()[1]())
 			return self.state()
 
 	def close(self):
 		"""Stop, and wait until the machine is as it was."""
+		self.closing = True
 		self.stop()
 		while self.busy or self.looping:
 			if self.thread:

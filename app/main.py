@@ -87,6 +87,9 @@ class Api:
 	def start(self, key=""):
 		return self._session.start(key)
 
+	def switch_to(self, key):
+		return self._session.switch_to(key)
+
 	def finish_hand(self):
 		return self._session.finish_hand()
 

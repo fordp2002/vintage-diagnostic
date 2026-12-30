@@ -183,6 +183,59 @@ def the_logs(folder: str):
 	expect("the folder is kept", session.Session(folder).state()["log"] == place)
 
 
+def from_one_to_the_next(folder: str):
+	"""Without Start in between, until Stop."""
+	def until(what):
+		end = time.monotonic() + 30
+		while not what() and time.monotonic() < end:
+			time.sleep(0.01)
+		return what()
+	one = session.Session(folder)
+	one.change("machine", "bbc-b")
+	one.change("source", "practice")
+	one.change("mode", "manual")
+	expect("nothing goes by itself at first", not one.state()["going"])
+	one.start("sticks")
+	until(lambda: one.state()["sticks"]["ready"])
+	one.fire(0, 0, True)
+	time.sleep(0.05)
+	one.fire(0, 0, False)
+	time.sleep(0.1)
+	holds, changed = [], one._changed
+	one._changed = lambda: (holds.append((one.busy, one.state()["hold"])), changed())
+	one.switch_to("keys")
+	expect("the next test starts when the last has ended", until(lambda: one.busy == "keys" and one.state()["keyboard"]["ready"]), one.state()["message"])
+	one._changed = changed
+	expect("which keeps its result", "sticks" in one.done and statuses(one.state())["sticks"] == "wrong", statuses(one.state()))
+	expect("the hourglass stays in between", {hold for _, hold in holds if hold} == {"Switching test"} and "" not in [hold for _, hold in holds][[hold for _, hold in holds].index("Switching test"):-1] and not one.switching, holds)
+	one.switch_to("chips")
+	until(lambda: not one.busy)
+	expect("and one that ends by itself", statuses(one.state())["chips"] == "pass" and one.state()["going"], statuses(one.state()))
+	one.switch_to("sticks")
+	until(lambda: one.state()["sticks"]["ready"])
+	one.stop()
+	until(lambda: not one.busy)
+	expect("after Stop it needs Start", not one.state()["going"] and not one.state()["switching"])
+	one.start("sticks")
+	until(lambda: one.state()["sticks"]["ready"])
+	one.switch_to("keys")
+	one.stop()
+	until(lambda: not one.busy)
+	time.sleep(0.2)
+	expect("Stop also stops what was next", not one.busy and not one.next and "keys" not in one.state()["message"]["text"] and not one.state()["going"])
+	one.change("source", "practice-fault")
+	one.fault = board = prove.Fault("RAM: A8 stuck low", Bent(ram_address=lambda name, at: at & ~0x100), {"RAM"})
+	one.start("keys")
+	until(lambda: one.state()["keyboard"]["ready"])
+	one.switch_to("ram-low-ram")
+	until(lambda: "ram-low-ram" in one.done and not one.busy)
+	expect("a board's fault isn't mixed up with a keyboard's", one.fault is board and one.hand_fault and one.state()["fault"] == board.name and statuses(one.state())["ram-low-ram"] == "wrong", (one.state()["message"], one.state()["fault"], statuses(one.state())))
+	one.change("source", "real")
+	one.start("start")
+	until(lambda: not one.busy)
+	expect("after an error it needs Start", one.state()["message"]["error"] and not one.state()["going"], one.state()["message"])
+
+
 def every_key(one):
 	"""A made-up Model B's keyboard: untouched, then each key, then with a fault."""
 	def press_all():
@@ -201,6 +254,7 @@ def every_key(one):
 	one.start("keyboard")
 	expect("the keyboard that nobody touches", statuses(wait(one))["keyboard"] == "pass")
 	one.start("keys")
+	expect("its light is on while keys are pressed", statuses(one.state())["keys"] == "running" and list(statuses(one.state()).values()).count("running") == 1, statuses(one.state()))
 	press_all()
 	expect("a key goes green once it was seen", set(one.state()["keyboard"]["good"]) == set(one.watches["keys"].names), one.state()["keyboard"])
 	one.finish_hand()
@@ -265,7 +319,7 @@ def behind(folder: str):
 	one.change("machine", "simple6502")
 	one.change("source", "practice")
 	state = one.start()
-	expect("it says that it is busy at once", state["busy"] == "tests")
+	expect("it says that it is busy at once", state["busy"] == "tests" and statuses(state)["start"] == "running", statuses(state))
 	try:
 		one.change("machine", "bbc-b")
 		expect("nothing can be changed meanwhile", False)
@@ -394,6 +448,8 @@ def window(folder: str, pictures: str):
 		until("window.VM && VM.app && VM.app.state()", "the page and the program are connected")
 		until("document.querySelectorAll('.test').length >= 10", "the Master's tests")
 		picture("1-start")
+		where = json.loads(shown.evaluate_js("JSON.stringify([document.getElementById('btn-start').getBoundingClientRect(), document.querySelector('#tests .eyebrow').getBoundingClientRect()])"))
+		expect("tests are started just above their list", where[0]["bottom"] <= where[1]["top"] and where[0]["left"] < 40, where)
 		kept, chosen = os.path.join(folder, "logs"), []
 		ask, shown.create_file_dialog = shown.create_file_dialog, lambda *_, **__: chosen
 		click("#keep-log")
@@ -420,6 +476,7 @@ def window(folder: str, pictures: str):
 		picture("3-running")
 		until("VM.app.state().verdict && !VM.app.state().busy", "finished")
 		until("document.querySelectorAll('#tests .mark.pass').length === 4 && document.querySelector('#findings h1').textContent === 'No fault found'", "all four passed")
+		until("document.querySelector('#stage.passed .passcard')", "the middle is green for a pass")
 		picture("4-passed")
 		expect("a test in the window writes a log", "No fault found" in logs_of(kept)[-1][1] and logs_of(kept)[-1][0].startswith("simple6502-"), logs_of(kept))
 		click("#keep-log")
@@ -454,7 +511,7 @@ def window(folder: str, pictures: str):
 		until("VM.app.state().machine === 'bbc-b'", "a Model B")
 		faults, keyboard.faults = keyboard.faults, lambda board: [keyboard.Fault("Column 3 is dead", dead=(0x13, 0x23, 0x33, 0x43, 0x53, 0x63, 0x73))]
 		click(".test[data-key=keys]")
-		click("#btn-keys")
+		click("#btn-start")
 		until("VM.app.state().keyboard.ready && document.querySelector('.key.able')", "the keyboard")
 		for number in [0x10, 0x21, 0x22, 0x33, 0x23, 0x44, 0x41, 0x51, 0x00]:
 			shown.evaluate_js("document.querySelector('.key[data-number=\"%d\"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))" % number)
@@ -471,15 +528,45 @@ def window(folder: str, pictures: str):
 			time.sleep(0.06)
 			api.press(number, False)
 			time.sleep(0.6 if number < 0 else 0.06)
-		click("#btn-keys-done")
+		click("#btn-done")
 		until("VM.app.state().verdict && !VM.app.state().busy && document.querySelectorAll('.key.dead').length > 0", "the dead keys")
+		until("!document.querySelector('#stage.passed, .passcard')", "and isn't with a dead key")
 		picture("8-dead-keys")
 		expect("a dead column is named", "column 3 " in api._session.report(), api._session.report())
+		keyboard.faults = lambda board: [keyboard.Fault("nothing here")]
+		click("#btn-start")
+		until("VM.app.state().busy === 'keys' && VM.app.state().keyboard.ready", "the keyboard again")
+		asked = []
+		for number, copies in list(api._session.watches["keys"].copies.items()):
+			until("!document.querySelector('.passcard')", "no pass before the last key")
+			asked.append(shown.evaluate_js("document.getElementById('keys-say').textContent"))
+			if len(asked) == len(api._session.watches["keys"].copies) - 2:
+				picture("16-last-keys")
+			for _ in range(copies):
+				api.press(number, True)
+				time.sleep(0.06)
+				api.press(number, False)
+				time.sleep(0.6 if number < 0 else 0.06)
+		expect("the last keys are named", any("Still to press: " in text for text in asked), asked[-3:])
+		until("document.querySelector('#stage.passed .passcard strong').textContent === 'Every key works'", "green as soon as every key was seen")
+		now = json.loads(shown.evaluate_js("JSON.stringify([document.querySelector('#tests .eyebrow').getBoundingClientRect(), document.getElementById('btn-stop').getBoundingClientRect()])"))
+		expect("the list doesn't move when a test starts, and Stop fits", now[0]["top"] == where[1]["top"] and now[1]["right"] <= 270, (now, where))
+		until("document.getElementById('btn-done').textContent === 'Finish'", "nothing is left but to finish")
+		until("document.querySelector('#tests .eyebrow').textContent.includes('CLICK')", "it says that a click starts the next")
+		click(".test[data-key=chips]")
+		until("!VM.app.state().busy && document.querySelector('.test[data-key=keys] .mark.pass') && document.querySelector('.test[aria-current=true]').dataset.key === 'chips'", "a complete test ends when another is clicked, and that one is shown")
+		until("VM.app.state().tests.find((one) => one.key === 'chips').status && !VM.app.state().busy", "and was done without another button")
+		count = api._session.state()["revision"]
+		click(".test[data-key=keys]")
+		until("document.querySelector('#stage.passed .passcard strong').textContent === 'Passed'", "and it has passed")
+		time.sleep(0.3)
+		expect("a test that has a result is only shown", not api._session.busy and api._session.state()["revision"] - count <= 1, (count, api._session.state()["revision"]))
+		picture("13-keys-passed")
 		keyboard.faults = faults
 		kinds, joysticks.faults = joysticks.faults, lambda board: [joysticks.Fault("Up and down stops halfway", value=lambda part, values: min(values[part], 170) if part == 1 else values[part])]
-		click(".test[data-key=sticks]")
-		click("#btn-sticks")
+		click(".test[data-key=sticks]")		# without Start, as it wasn't stopped
 		until("VM.app.state().busy === 'sticks' && VM.app.state().sticks.ready && document.querySelector('.stick.able .dot')", "the joysticks")
+		until("document.querySelector('.test[data-key=sticks] .mark.running') && document.querySelectorAll('#tests .mark.running').length === 1", "the light beside the joysticks is on")
 
 		def pointer(which: str, kind: str, across: float, down: float):
 			shown.evaluate_js("(function () { const at = document.querySelector('%s'), box = at.getBoundingClientRect(); at.dispatchEvent(new PointerEvent('%s', { bubbles: true, clientX: box.left + box.width * %f, clientY: box.top + box.height * %f })); })()" % (which, kind, across, down))
@@ -493,14 +580,19 @@ def window(folder: str, pictures: str):
 			time.sleep(0.25)
 		pointer('[data-stick="0"]', "pointerup", 0.25, 0.7)
 		dot = json.loads(shown.evaluate_js("(function () { const box = document.querySelector('.stick').getBoundingClientRect(), dot = document.querySelector('.stick .dot').getBoundingClientRect(); return JSON.stringify([(dot.left + dot.width / 2 - box.left) / box.width, (dot.top + dot.height / 2 - box.top) / box.height]); })()"))
+		expect("and doesn't say so while there is something left to do", shown.evaluate_js("document.querySelector('#tests .eyebrow').textContent") == "TESTS")
+		click(".test[data-key=joysticks]")
+		time.sleep(0.6)
+		expect("a test that isn't complete goes on when another is clicked", api._session.busy == "sticks" and not api._session.stopping.is_set(), api._session.busy)
+		click(".test[data-key=sticks]")
 		expect("the dot is where the joystick is", abs(dot[0] - 0.25) < 0.02 and abs(dot[1] - 0.7) < 0.02, dot)
 		picture("10-joysticks")
-		click("#btn-sticks-done")
+		click("#btn-done")
 		until("VM.app.state().verdict && !VM.app.state().busy && document.querySelector('#findings h1').textContent === 'Fault found'", "an end that wasn't reached")
 		picture("11-joystick-fault")
 		expect("and which end", "Up and down never gets fully up" in api._session.report(), api._session.report())
 		joysticks.faults = lambda board: [joysticks.Fault("nothing here")]
-		click("#btn-sticks")
+		click("#btn-start")
 		until("VM.app.state().busy === 'sticks' && VM.app.state().sticks.ready && document.querySelector('.stick.able .dot')", "the joysticks again")
 		pointer('[data-stick="1"]', "pointerdown", 0.5, 0.5)
 		for across, down in ((0, 0.5), (0, 0), (1, 0)):
@@ -513,14 +605,55 @@ def window(folder: str, pictures: str):
 		time.sleep(0.25)
 		pointer('[data-stick="1"]', "pointerup", 0.6, 0.4)
 		picture("12-covered")
+		# What takes time shows the hourglass, on the way in and on the way out
+		one = api._session
+		connect = one._connect
+
+		def slowly():
+			time.sleep(1.2)
+			recorder, finish = connect()
+			return recorder, lambda: (time.sleep(1.2), finish())
+		until("!document.getElementById('dlg-hold').open", "no hourglass while the joysticks are moved")
 		click("#btn-stop")
 		until("!VM.app.state().busy", "stopped")
+		one._connect = slowly
+		click("#btn-start")
+		until("document.getElementById('dlg-hold').open && document.getElementById('hold-title').textContent.startsWith('Setting up')", "the hourglass while it is set up")
+		picture("14-setting-up")
+		until("VM.app.state().sticks.ready && VM.app.state().busy && !document.getElementById('dlg-hold').open", "and it goes")
+		click("#btn-stop")
+		until("document.getElementById('dlg-hold').open && document.getElementById('hold-title').textContent.startsWith('Finishing')", "the hourglass while it ends")
+		until("!VM.app.state().busy && !document.getElementById('dlg-hold').open", "and it goes again")
+		click("#btn-start")
+		until("document.getElementById('dlg-hold').open", "set up again")
+		click("#hold-stop")
+		until("!VM.app.state().busy && !document.getElementById('dlg-hold').open", "Stop while it is set up")
+		one.start("chips")			# a test, so that a click goes on
+		while one.busy:
+			time.sleep(0.02)
+		one.done.pop("sticks", None)
+		one._changed()
+		until("VM.app.state().going && !VM.app.state().busy && !VM.app.state().tests.find((one) => one.key === 'sticks').status", "the joysticks weren't done")
+		click(".test[data-key=sticks]")
+		until("document.getElementById('dlg-hold').open && document.getElementById('hold-title').textContent === 'Switching test…' && document.getElementById('hold-stop')", "the hourglass between tests")
+		picture("17-switching")
+		click("#hold-stop")
+		until("!VM.app.state().busy && !document.getElementById('dlg-hold').open", "Stop between tests")
+		one._connect = connect
+		until("!VM.app.state().busy && !document.querySelector('.mark.running')", "stopped, and the light is off")
 		joysticks.faults = kinds
 		pick("Machine", "master128")
 		until("VM.app.state().machine === 'master128'", "a Master")
 		click(".test[data-key=keys]")
 		until("document.querySelector('.key[data-number=\"58\"]')", "its keypad")
 		picture("9-master-keys")
+		one.change("source", "practice")
+		one._connect = slowly
+		one.start("sticks")
+		until("VM.app.state().busy && VM.app.state().sticks.ready", "a test runs")
+		expect("the window doesn't go before the test has ended", api._on_closing() is False)
+		until("document.getElementById('dlg-hold').open && document.getElementById('hold-title').textContent === 'Closing…'", "the hourglass while it closes")
+		picture("15-closing")
 		expect("the whole way through the window", True)
 
 	def work():
@@ -544,6 +677,7 @@ def main() -> int:
 			window(os.path.join(folder, "window"), sys.argv[1])
 		else:
 			the_logs(os.path.join(folder, "logs"))
+			from_one_to_the_next(os.path.join(folder, "next"))
 			behind(os.path.join(folder, "behind"))
 	print("%d failed" % len(FAILED) if FAILED else "All passed")
 	return 1 if FAILED else 0
