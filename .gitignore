@@ -7,3 +7,5 @@ __pycache__/
 *.phi2
 *.img
 captures/
+# Manuals and other files that are not ours to publish
+/Not in Git/
