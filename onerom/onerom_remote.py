@@ -29,6 +29,7 @@ Control a Master over USB, through a One ROM serving an RFS ROM.
   onerom_remote.py write ADDRESS BYTE ...
                                       write to the BBC's memory. All are in hex
   onerom_remote.py load FILE ADDRESS  put a file in the BBC's memory
+  onerom_remote.py basic FILE         put a BASIC program there, wherever PAGE is now
   onerom_remote.py screen             show the text on the BBC's screen, in mode 7
   onerom_remote.py files FILE.rom     swap in another ROM from rfs_rom.py, with or
                                       without remote control, until the One ROM
@@ -67,6 +68,7 @@ import tempfile
 import time
 
 import clean_start
+import mos_keys
 import onerom_system
 import onerom_usb
 from onerom_trace import Link, NoReply, TraceError, find_port, lock
@@ -100,6 +102,8 @@ SPECIAL_KEYS = {"copy": 0x8B, "left": 0x8C, "right": 0x8D, "down": 0x8E, "up": 0
 SPECIAL_KEYS.update(("f%d" % i, 0x80 + i) for i in range(10))
 MODIFIERS = {"shift": 0x10, "ctrl": 0x20}
 CHUNK = 64
+TUBE = 0x27A					# in the MOS: FF if a second processor is on
+BASIC_PAGE = 0x18				# in BASIC's zero page: the high byte of PAGE
 HELD_IN_RESET = 16			# cycles of one unchanging byte that show the CPU was held in reset
 
 INPUT, SHIFT, BUSY, OFF, PARKED, REMOTE_OFF, NO_REMOTE = range(7)
@@ -762,6 +766,12 @@ def clean_reset(link):
 
 	put(clean_start.left_behind(read()))
 	mos = read()
+	# The change from mos_keys.py is where the code must go. The One ROM takes that out itself.
+	if mos_keys.original(mos) != mos:
+		time.sleep(mos_keys.SECONDS + 2)
+		mos = read()
+		if mos_keys.original(mos) != mos:
+			raise RemoteError("something is left in the MOS of the change from mos_keys.py. \"mos_keys.py off\" takes it out")
 	changes = clean_start.changes(mos)
 	try:
 		put(changes)
@@ -825,6 +835,50 @@ def wait_back(seconds: float):
 		if now == OFF and wants_key(bus):
 			return link, full_state(link, bus)
 	raise RemoteError("the One ROM was programmed, but the BBC is %s" % (STATES[now] if now is not None else "out of sight"))
+
+
+def basic_length(data: bytes) -> int:
+	"""How long the BASIC program at the start of this is, as SAVE makes them, or 0 if it isn't one."""
+	at = 0
+	while data[at:at + 1] == b"\r" and at + 1 < len(data):
+		if data[at + 1] == 0xFF:
+			return at + 2
+		if at + 3 >= len(data) or data[at + 3] < 4:
+			return 0
+		at += data[at + 3]
+	return 0
+
+
+def ask_basic(*what: str) -> list:
+	"""The values of these at BASIC's prompt, below &10000."""
+	reply = run("P." + ",".join("~" + name for name in what))
+	values = re.findall(rb"[0-9A-F]+", reply.rsplit(b">", 1)[0])
+	if len(values) != len(what):
+		raise RemoteError("BASIC should have said what %s are, but it said %r" % (" and ".join(what), reply.decode("latin-1").strip()))
+	return [int(value, 16) for value in values]
+
+
+def put_basic(name: str) -> str:
+	"""Put a BASIC program where this BBC has PAGE now, which depends on its filing systems."""
+	with open(name, "rb") as f:
+		data = f.read()
+	length = basic_length(data)
+	if not length:
+		raise RemoteError("%s isn't a BASIC program as SAVE makes them. If it is text, put it on a disc and use *EXEC" % name)
+	link = need_trace()
+	need_input(link)
+	if read_memory(link, TUBE, 1)[0]:
+		raise RemoteError("a second processor is on, and BASIC's programs are in its memory, which can't be reached. Use a disc")
+	page, himem = ask_basic("PAGE", "HIMEM")
+	# BASIC keeps its variables above the program, and its stack below HIMEM.
+	if page + len(data) + 0x100 > himem:
+		raise RemoteError("it is %d bytes, and there are only %d from PAGE, &%04X, to HIMEM, &%04X" % (len(data), himem - page, page, himem))
+	write_memory(need_trace(), page, data)
+	run("OLD")
+	top = ask_basic("TOP")[0]
+	if top != page + length:
+		raise RemoteError("it is in memory at &%04X, but BASIC has the end at &%04X, not &%04X" % (page, top, page + length))
+	return "The program is at PAGE, which is &%04X now, and BASIC has it. RUN starts it" % page
 
 
 def hex_number(text: str) -> int:
@@ -985,6 +1039,7 @@ def main() -> int:
 	loading = sub.add_parser("load", help="put a file in the BBC's memory")
 	loading.add_argument("file")
 	loading.add_argument("address", type=hex_number, help="in hex")
+	sub.add_parser("basic", help="put a BASIC program in the BBC's memory, wherever PAGE is, in place of the one there").add_argument("file")
 	sub.add_parser("screen", help="show the text on a mode 7 screen")
 	sub.add_parser("files", help="swap in another RFS ROM").add_argument("rom")
 	sub.add_parser("rom", help="put any sideways ROM in the One ROM").add_argument("rom")
@@ -1028,8 +1083,15 @@ def main() -> int:
 				raise RemoteError("a byte is 00 to FF")
 			else:
 				data = bytes(args.byte)
-			write_memory(need_trace(), args.address, data)
+			link = need_trace()
+			write_memory(link, args.address, data)
 			print("Wrote %d bytes at &%04X, and they read back right" % (len(data), args.address))
+			if args.command == "load" and basic_length(data):
+				page = read_memory(link, BASIC_PAGE, 1)[0] << 8
+				if page != args.address:
+					print("It is a BASIC program, but if BASIC is running, its PAGE is &%04X. Use \"basic\" to put it there" % page)
+		elif args.command == "basic":
+			print(put_basic(args.file))
 		elif args.command == "screen":
 			lines = screen(need_trace())
 			print("+%s+" % ("-" * 40))
